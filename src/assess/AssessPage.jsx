@@ -36,7 +36,7 @@ const CONDITIONS = [
 const STEP_INTROS = [
   ['Tell us about the property', 'Start with the address. The rest helps us prepare, so give your best estimate.'],
   ['What is the situation?', 'Choose everything that applies. There are no wrong answers.'],
-  ['How should we reach you?', 'A member of our team will contact you within one business day.'],
+  ['How should we reach you?', 'A member of our team will contact you within 1–3 business days.'],
 ]
 
 const INITIAL = {
@@ -323,7 +323,7 @@ function LeadForm() {
           <div className="done as-thanks">
             <div className="tick">✓</div>
             <h3>Thank you.</h3>
-            <p>We&apos;ll be in touch within one business day.</p>
+            <p>We&apos;ll be in touch within 1–3 business days.</p>
             <a className="btn ghost" href="/">Back to NexOmes</a>
           </div>
         )}

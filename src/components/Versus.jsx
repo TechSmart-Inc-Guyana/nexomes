@@ -10,7 +10,7 @@ const PANELS = [
       ['Cover the mortgage while the unit sits vacant', 'Turn a monthly loss into dependable income'],
       ['Face code violations, liens and back taxes alone', 'Every issue mapped into one plan'],
       ['Juggle contractors, permits and surprise costs', 'Scope, budget and schedule fixed before work begins'],
-      ['Wait weeks to hear back', 'A response within one business day'],
+      ['Wait weeks to hear back', 'A response within 1–3 business days'],
     ],
     cta: [ASSESS_PATH, 'Get my property assessed', 'Confidential. No obligation. Two minutes to start.'],
   },

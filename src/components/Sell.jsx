@@ -29,7 +29,7 @@ export default function Sell() {
             ))}
           </ol>
           <div className="actions">
-            <span className="fine">We respond within one business day.</span>
+            <span className="fine">We respond within 1–3 business days.</span>
             <a className="btn" href={ASSESS_PATH}>Start my assessment <span className="arr">→</span></a>
           </div>
         </div>
