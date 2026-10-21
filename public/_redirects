@@ -4,5 +4,9 @@
 /admin-session   /.netlify/functions/admin-session   200
 /admin-requests  /.netlify/functions/admin-requests  200
 
+# Assessment form: open call times and submit (book + save)
+/booking-slots      /.netlify/functions/booking-slots      200
+/submit-assessment  /.netlify/functions/submit-assessment  200
+
 # SPA fallback for client-side routes (/admin, /admin/requests, ...)
 /*               /index.html                         200

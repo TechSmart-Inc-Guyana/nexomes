@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import '../index.css'
 import { ASSESS_STEPS, CONTACT_EMAIL } from '../constants.js'
 import { copyText } from '../clipboard.js'
-import { supabase } from '../lib/supabase.js'
 import AddressAutocomplete from '../components/AddressAutocomplete.jsx'
 import { Mark } from '../components/icons.jsx'
 import ThemeToggle from '../components/ThemeToggle.jsx'
@@ -12,7 +11,7 @@ const OCCUPANCY = ['Owner-occupied', 'Resident-occupied', 'Partially occupied', 
 const RELATIONSHIPS = ['Owner', 'Co-owner', 'Heir / estate executor', 'Agent or attorney']
 const TIMELINES = ['As soon as possible', 'Within 30 days', '1–3 months', 'Just exploring options']
 
-// [value sent to FormSubmit, label shown to the owner]
+// [value saved with the request, label shown to the owner]
 const DISTRESS = [
   ['Not cash flowing', 'Not cash flowing / losing money monthly'],
   ['Vacant', 'Vacant or abandoned'],
@@ -36,17 +35,24 @@ const CONDITIONS = [
 const STEP_INTROS = [
   ['Tell us about the property', 'Start with the address. The rest helps us prepare, so give your best estimate.'],
   ['What is the situation?', 'Choose everything that applies. There are no wrong answers.'],
-  ['How should we reach you?', 'A member of our team will contact you within 1–3 business days.'],
+  ['How should we reach you?', 'Pick a time for a short call with our team.'],
 ]
 
 const INITIAL = {
   address: '', city: 'Rochester', state: 'NY', zip: '', placeId: '',
   type: TYPES[0], units: '1', beds: '', baths: '', occupancy: OCCUPANCY[0], relationship: RELATIONSHIPS[0],
   distress: [], condition: '',
-  name: '', phone: '', email: '', timeline: TIMELINES[0], notes: '', _honey: '',
+  name: '', phone: '', email: '', timeline: TIMELINES[0], notes: '', slot: '', _honey: '',
 }
 
 const emailOk = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
+
+// Call times are offered and shown in the team's time zone (see netlify/lib/booking.js)
+const TZ = 'America/New_York'
+const dayKey = iso => new Date(iso).toLocaleDateString('en-CA', { timeZone: TZ })
+const dayLabel = iso => new Date(iso).toLocaleDateString('en-US', { timeZone: TZ, weekday: 'short', month: 'short', day: 'numeric' })
+const timeLabel = iso => new Date(iso).toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' })
+const callLabel = iso => `${dayLabel(iso)} at ${timeLabel(iso)} ET`
 
 // Numbers only, auto-formatted as (585) 555-0123
 function formatPhone(raw) {
@@ -65,33 +71,6 @@ function buildMessages(f) {
   const picked = DISTRESS.filter(([val]) => f.distress.includes(val))
   const cond = CONDITIONS.find(([val]) => val === f.condition)
 
-  // Curated email: FormSubmit renders these keys, in order, as a table
-  const mail = {
-    _subject: 'New property assessment: ' + v('address') + ', ' + v('city') + ' (' + ref + ')',
-    _template: 'table', _captcha: 'false', _replyto: t('email'),
-    _honey: f._honey,
-    'Reference': ref,
-    'Submitted': d.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }),
-    '— CONTACT —': '',
-    'Name': t('name'),
-    'Phone': f.phone,
-    'Email': t('email'),
-    'Relationship': v('relationship'),
-    'Timeline': v('timeline'),
-    '— PROPERTY —': '',
-    'Address': addr,
-    'Google Place ID': f.placeId || '— (typed manually)',
-    'Map': f.placeId ? `https://www.google.com/maps/place/?q=place_id:${f.placeId}` : '—',
-    'Type': v('type'),
-    'Units': v('units'),
-    'Beds / baths': v('beds') + ' bd · ' + v('baths') + ' ba',
-    'Occupancy': v('occupancy'),
-    '— SITUATION —': '',
-    'Distress signals': picked.map(([val]) => val).join(', '),
-    'Overall condition': cond ? cond[0] : '—',
-    'Notes': v('notes'),
-  }
-
   // Copy-ready email written in the owner's voice
   const subj = 'Property assessment request: ' + v('address') + ', ' + v('city') + ' (' + ref + ')'
   const units = t('units')
@@ -108,34 +87,14 @@ function buildMessages(f) {
     ...picked.map(([, label]) => '- ' + label),
     'Overall condition: ' + (cond ? cond[1] : 'Not specified'),
     'Timeline to resolve: ' + v('timeline'),
+    f.slot ? 'Preferred call time: ' + callLabel(f.slot) : null,
     t('notes') ? '' : null, t('notes') ? 'Additional notes:\n' + t('notes') : null, '',
     'The best way to reach me is ' + f.phone + ' or ' + t('email') + '.', '',
     'Thank you,', t('name'), '',
     'Reference ' + ref,
   ].filter(x => x !== null).join('\n')
 
-  return { ref, mail, subj, body }
-}
-
-// Row for the assessment_requests table (see supabase/schema.sql)
-function buildRow(f, ref) {
-  const t = k => f[k].trim() || null
-  const num = k => (t(k) === null || Number.isNaN(Number(f[k])) ? null : Number(f[k]))
-  return {
-    reference: ref,
-    name: f.name.trim(), phone: f.phone, email: f.email.trim(),
-    relationship: t('relationship'), timeline: t('timeline'),
-    address: f.address.trim(), city: t('city'), state: t('state'), zip: t('zip'), place_id: t('placeId'),
-    property_type: t('type'), units: num('units'), beds: num('beds'), baths: num('baths'), occupancy: t('occupancy'),
-    distress: f.distress, condition: t('condition'), notes: t('notes'),
-  }
-}
-
-function saveRequest(f, ref) {
-  if (f._honey) return Promise.reject(new Error('honeypot'))
-  return supabase.from('assessment_requests').insert(buildRow(f, ref)).then(({ error }) => {
-    if (error) { console.warn('[lead form] Supabase:', error.message); throw error }
-  })
+  return { ref, subj, body }
 }
 
 function Select({ id, label, name, options, value, onChange }) {
@@ -171,8 +130,10 @@ function LeadForm() {
   const [step, setStep] = useState(1)
   const [err, setErr] = useState('')
   const [sending, setSending] = useState(false)
-  const [result, setResult] = useState(null) // { sent, ref, subj, body }
+  const [result, setResult] = useState(null) // { sent, ref, callAt, subj, body }
   const [copied, setCopied] = useState(false)
+  const [slots, setSlots] = useState(null) // open call times (ISO); null while loading
+  const [day, setDay] = useState('')
   const bodyRef = useRef(null)
   const inputs = useRef({})
   const reg = k => el => { inputs.current[k] = el }
@@ -182,6 +143,18 @@ function LeadForm() {
   const toggleDistress = val => setF(s => ({
     ...s, distress: s.distress.includes(val) ? s.distress.filter(x => x !== val) : [...s.distress, val],
   }))
+
+  // Open times from the team calendar; an empty list means booking is unavailable and
+  // the request is sent without a time. Keeps the chosen day and time while still open.
+  const loadSlots = () => {
+    setSlots(null)
+    fetch('/booking-slots').then(r => r.json()).then(j => (j.success ? j.slots : []), () => []).then(list => {
+      setSlots(list)
+      setDay(d => (list.some(s => dayKey(s) === d) ? d : list[0] ? dayKey(list[0]) : ''))
+      setF(s => (list.includes(s.slot) ? s : { ...s, slot: '' }))
+    })
+  }
+  useEffect(loadSlots, [])
 
   const go = n => {
     setErr('')
@@ -198,6 +171,8 @@ function LeadForm() {
     }
     if (step === 2 && !f.distress.length) return 'Select at least one situation that applies.'
     if (step === 3) {
+      if (slots === null) return 'Still loading available times. One moment.'
+      if (slots.length && !f.slot) return 'Pick a time for your call.'
       if (!f.name.trim()) { focus('name'); return 'Add your name so we know who to contact.' }
       if (f.phone.replace(/\D/g, '').length < 10) { focus('phone'); return 'Enter a 10-digit phone number.' }
       if (!emailOk(f.email.trim())) { focus('email'); return 'Enter a valid email address, like name@email.com.' }
@@ -213,18 +188,27 @@ function LeadForm() {
     if (step < ASSESS_STEPS.length) { go(step + 1); return }
     setErr('')
 
-    const { ref, mail, subj, body } = buildMessages(f)
+    const { ref, subj, body } = buildMessages(f)
     setSending(true)
-    const email = fetch(`https://formsubmit.co/ajax/${CONTACT_EMAIL}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(mail),
+    // Saved for the admin portal and booked on the team calendar in one call
+    fetch('/submit-assessment', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...f, reference: ref, slot: f.slot || null }),
+      signal: AbortSignal.timeout(20000),
     }).then(r => r.json().then(j => {
-      if (!r.ok || String(j.success) !== 'true') { console.warn('[lead form] FormSubmit:', j.message || r.status); throw new Error('not sent') }
-    }))
-    // Saved for the admin portal and emailed to the team. Finish as soon as either one
-    // reaches us (the other keeps going in the background); give up on each after 12s.
-    const timeout = p => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 12000))])
-    Promise.any([saveRequest(f, ref), email].map(timeout)).then(() => true, () => false).then(sent => {
-      setResult({ sent, ref, subj, body })
+      // Someone else took the time first: pick again from fresh times
+      if (r.status === 409) {
+        setSending(false)
+        setErr(j.message)
+        loadSlots()
+        return
+      }
+      if (!r.ok || !j.success) throw new Error(j.message || r.status)
+      setResult({ sent: true, ref: j.reference || ref, callAt: j.callAt, subj, body })
+      window.scrollTo({ top: 0 })
+    })).catch(e => {
+      console.warn('[lead form]', e.message)
+      setResult({ sent: false, ref, subj, body })
       window.scrollTo({ top: 0 })
     })
   }
@@ -297,6 +281,27 @@ function LeadForm() {
             </>}
 
             {step === 3 && <>
+              {slots === null && <p className="as-slot-note">Loading available times…</p>}
+              {slots && !slots.length && <p className="as-slot-note">Online booking isn&apos;t available right now. Send your details and we&apos;ll call you within 1–3 business days.</p>}
+              {slots && slots.length > 0 && <>
+                <fieldset className="chips" style={{ display: 'block' }}>
+                  <legend className="lbl">Day</legend>
+                  <div className="scale">
+                    {[...new Set(slots.map(dayKey))].map(k => {
+                      const first = slots.find(s => dayKey(s) === k)
+                      return <label key={k} className="chip"><input type="radio" name="day" value={k} checked={day === k} onChange={() => setDay(k)} /><span>{dayLabel(first)}</span></label>
+                    })}
+                  </div>
+                </fieldset>
+                <fieldset className="chips" style={{ display: 'block' }}>
+                  <legend className="lbl">Time <span className="as-tz">(Eastern)</span></legend>
+                  <div className="scale">
+                    {slots.filter(s => dayKey(s) === day).map(s => (
+                      <label key={s} className="chip"><input type="radio" name="slot" value={s} checked={f.slot === s} onChange={set('slot')} /><span>{timeLabel(s)}</span></label>
+                    ))}
+                  </div>
+                </fieldset>
+              </>}
               <div className="f"><label htmlFor="l-name">Your name</label><input id="l-name" name="name" autoComplete="name" required placeholder="Full name" ref={reg('name')} value={f.name} onChange={set('name')} /></div>
               <div className="row">
                 <div className="f"><label htmlFor="l-phone">Phone</label><input id="l-phone" name="phone" type="tel" inputMode="numeric" autoComplete="tel-national" required maxLength={14} placeholder="(585) 555-0123" ref={reg('phone')} value={f.phone} onChange={e => setF(s => ({ ...s, phone: formatPhone(e.target.value) }))} /></div>
@@ -323,7 +328,9 @@ function LeadForm() {
           <div className="done as-thanks">
             <div className="tick">✓</div>
             <h3>Thank you.</h3>
-            <p>We&apos;ll be in touch within 1–3 business days.</p>
+            {result.callAt
+              ? <p>Your call is booked for {callLabel(result.callAt)}. We&apos;ll call you at {f.phone}.</p>
+              : <p>We&apos;ll be in touch within 1–3 business days.</p>}
             <a className="btn ghost" href="/">Back to NexOmes</a>
           </div>
         )}

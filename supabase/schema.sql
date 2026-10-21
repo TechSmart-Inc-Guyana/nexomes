@@ -1,7 +1,7 @@
 -- NexOmes database schema. Paste into the Supabase SQL Editor and run; safe to re-run.
 
--- Property assessment requests from the "Sell" form on the public site.
--- The browser inserts with the publishable key; only the admin API (secret key) can read.
+-- Property assessment requests from the assessment form on the public site.
+-- Only the server APIs (secret key) can read or write: the form posts to /submit-assessment.
 create table if not exists public.assessment_requests (
   id            uuid primary key default gen_random_uuid(),
   created_at    timestamptz not null default now(),
@@ -36,11 +36,11 @@ alter table public.assessment_requests add constraint assessment_requests_status
 -- Archived requests are hidden from the working lists but keep their status
 alter table public.assessment_requests add column if not exists archived_at timestamptz;
 
-alter table public.assessment_requests enable row level security;
+-- Booked call: the slot the owner picked, and the Google Calendar event made for it
+alter table public.assessment_requests add column if not exists call_at timestamptz;
+alter table public.assessment_requests add column if not exists calendar_event_id text check (char_length(calendar_event_id) <= 1024);
 
--- Anyone may submit (always as open); nobody can read, update or delete through the public API.
+-- No policies: nobody can read or write through the public API. The browser used to
+-- insert directly; the form now goes through /submit-assessment.
+alter table public.assessment_requests enable row level security;
 drop policy if exists "Public can submit assessment requests" on public.assessment_requests;
-create policy "Public can submit assessment requests"
-  on public.assessment_requests for insert
-  to anon, authenticated
-  with check (status = 'open' and closed_at is null and archived_at is null);

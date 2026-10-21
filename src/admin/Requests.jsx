@@ -116,6 +116,7 @@ function Detail({ r, onClose, busy, onToggle, onArchive, onDelete }) {
           <Field label="Phone"><a href={`tel:${r.phone.replace(/[^\d+]/g, '')}`}>{r.phone}</a></Field>
           <Field label="Email"><a href={`mailto:${r.email}`}>{r.email}</a></Field>
           <Field label="Relationship">{r.relationship}</Field>
+          <Field label="Call scheduled">{r.call_at ? formatCall(r.call_at) : 'No time picked'}{r.call_at && !r.calendar_event_id && ' · not on calendar'}</Field>
         </dl>
 
         {r.notes && (<><h3>Notes</h3><p className="adm-notes">{r.notes}</p></>)}
@@ -123,6 +124,9 @@ function Detail({ r, onClose, busy, onToggle, onArchive, onDelete }) {
     </div>
   )
 }
+
+// Booked call times are in the team's time zone (see netlify/lib/booking.js)
+const formatCall = d => new Date(d).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET'
 
 // Archived requests only appear under the Archived tab
 const VIEWS = {
@@ -207,7 +211,7 @@ export default function Requests({ onAuthError }) {
                       <td className="c-prop">{r.address}<span className="adm-sub">{[r.city, r.state].filter(Boolean).join(', ')}{r.property_type ? ` · ${r.property_type}` : ''}</span></td>
                       <td className="c-sit"><div className="adm-chips">{r.distress.slice(0, 2).map(d => <span key={d} className="adm-chip">{d}</span>)}{r.distress.length > 2 && <span className="adm-chip more">+{r.distress.length - 2}</span>}</div></td>
                       <td className="c-cond" data-label="Condition">{r.condition || '—'}</td>
-                      <td className="c-time" data-label="Timeline">{r.timeline || '—'}</td>
+                      <td className="c-time" data-label="Timeline">{r.timeline || '—'}{r.call_at && <span className="adm-sub">Call {formatCall(r.call_at)}</span>}</td>
                       <td className="c-act">
                         {r.archived_at
                           ? <><StatusBadge r={r} /><ArchiveButton r={r} busy={busy.has(r.id)} onArchive={toggleArchive} /></>

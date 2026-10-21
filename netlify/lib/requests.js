@@ -1,26 +1,11 @@
-import { createClient } from '@supabase/supabase-js'
 import { bearerToken, isConfigured, verifyToken } from './adminAuth.js'
+import { hasDb, supabaseAdmin } from './db.js'
 
 // Admin requests API, shared by netlify/functions/admin-requests.js and the Vite dev
 // middleware. Uses the Supabase secret key, so it must only ever run server-side.
 
 const RANGES = { 7: 7, 28: 28, 90: 90, all: null }
 const DAY_MS = 24 * 60 * 60 * 1000
-
-class NoRealtime {
-  constructor() {
-    throw new Error('Realtime is not used by the admin requests API.')
-  }
-}
-
-function supabaseAdmin(env) {
-  return createClient(env.VITE_SUPABASE_URL, env.SUPABASE_SECRET_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    // Without a transport, supabase-js looks up a native WebSocket when the client is
-    // created, which throws on older Node runtimes. Realtime is never used here.
-    realtime: { transport: NoRealtime },
-  })
-}
 
 // PATCH body { id, status?: 'open' | 'closed', archived?: boolean } → { request }
 async function updateRequest(db, body) {
@@ -68,7 +53,7 @@ export async function handleRequests(env, { method = 'GET', authHeader, range, b
   if (!isConfigured(env) || !verifyToken(env, bearerToken(authHeader))) {
     return { statusCode: 401, body: { success: false, message: 'Not signed in.' } }
   }
-  if (!env.VITE_SUPABASE_URL || !env.SUPABASE_SECRET_KEY) {
+  if (!hasDb(env)) {
     return { statusCode: 500, body: { success: false, message: 'Supabase is not configured. Set SUPABASE_SECRET_KEY.' } }
   }
 

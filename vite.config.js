@@ -2,8 +2,9 @@ import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { handleLogin, handleSession } from './netlify/lib/adminAuth.js'
 import { handleRequests } from './netlify/lib/requests.js'
+import { handleSlots, handleSubmit } from './netlify/lib/booking.js'
 
-// Serves the admin API locally with the same handlers as netlify/functions/*,
+// Serves the admin and booking APIs locally with the same handlers as netlify/functions/*,
 // so `npm run dev` works without `netlify dev`.
 function adminDevMiddleware(env) {
   function send(res, { statusCode, body }) {
@@ -41,6 +42,20 @@ function adminDevMiddleware(env) {
             body,
           }))
         })
+      })
+
+      server.middlewares.use('/booking-slots', async (req, res) => {
+        send(res, await handleSlots(env))
+      })
+
+      server.middlewares.use('/submit-assessment', (req, res) => {
+        if (req.method !== 'POST') {
+          send(res, { statusCode: 405, body: { success: false, message: 'Method not allowed.' } })
+          return
+        }
+        let body = ''
+        req.on('data', chunk => { body += chunk })
+        req.on('end', async () => send(res, await handleSubmit(env, body)))
       })
     },
   }
