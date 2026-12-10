@@ -235,7 +235,7 @@ class Nexie {
     window.addEventListener('resize', restyle); window.addEventListener('load', stale); window.addEventListener('orientationchange', restyle);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(stale, stale);
     if (window.ResizeObserver) { this.ro = new ResizeObserver(() => { this.stale = true; if (!this.dead && this.raf) this.tick(0); }); this.ro.observe(document.body); if (this.el.stage) this.ro.observe(this.el.stage); }
-    if (this.el.play) this.el.play.addEventListener('click', () => { if (this.el.stage) this.el.stage.scrollIntoView({ block: 'center', behavior: this.reduced ? 'auto' : 'smooth' }); this.play(); });
+    if (this.el.play) this.el.play.addEventListener('click', () => { if (this.el.stage) this.el.stage.scrollIntoView({ block: 'center', behavior: this.reduced ? 'auto' : 'smooth' }); this.ask(); });
     this.prev = performance.now();
     const loop = (now) => {
       this.raf = requestAnimationFrame(loop); const ms = now - this.prev;
@@ -259,9 +259,26 @@ class Nexie {
   play() {
     if (!this.model || !this.el.stage || !this.el.home) return;
     this.layout();
-    this.perch = this.el.home; this.travel = 1; this.drawFog();
+    this.perch = this.el.home; this.travel = 1; this.drawFog(); this.asked = false;
     this.phase = 'show'; this.t = 0; this.cur = null; this.cleanSent = false;
     this.setPhase('wiping', 'Nexie is on her way…');
+  }
+  // 'Watch Nexie clean': fog the glass now, start the show once the hero has scrolled into view
+  ask() {
+    if (!this.model || !this.el.stage || !this.el.home) return;
+    this.asked = true; this.askedAt = this.clock; this.perch = this.el.home; this.travel = 1; this.drawFog();
+    this.phase = 'wait'; this.setPhase('wiping', 'Nexie is on her way…');
+  }
+  // Leave the show (or never start it): clear the glass and carry on as if it had finished.
+  // fresh: she was not on screen yet, so she pops up at her perch with a little hop instead of travelling from the hero.
+  skip(fresh) {
+    this.phase = 'idle'; this.asked = false; this.cleanSent = true; this.setPhase('clean', 'Glass cleared.');
+    if (fresh) { this.A = null; this.boing = this.clock; }
+  }
+  // How much of her spot in the hero is on screen: 1 = all of it (or a screenful of it), 0 = none
+  heroShare() {
+    const r = this.L && this.L.home; if (!r || !(r.h > 0)) return 0; const top = r.y - this.sy;
+    return Math.max(0, Math.min(top + r.h, this.vh) - Math.max(top, 0)) / Math.min(r.h, this.vh);
   }
 
   pose(t, A0) {
@@ -339,7 +356,15 @@ class Nexie {
     if (!this.model || this.dead) return false;
     if (this.stale || (this.since += dt) > 1.5) this.layout(); else { this.sx = window.scrollX || 0; this.sy = window.scrollY || 0; }
     this.clock += dt; if (this.phase === 'show') this.t += dt;
-    if (this.phase === 'wait') { const r = this.L.home, top = r.y - this.sy; if (r.h > 0 && top > -r.h * 0.15 && top + r.h < this.vh + r.h * 0.08) this.play(); else { this.hide(); return false; } }
+    // The opening show belongs to the hero. A visitor who scrolls on is not made to wait for it:
+    // before it starts she skips it, part-way through she drops it, and either way she goes to where they are.
+    if (this.phase === 'wait') {
+      const r = this.L.home, top = r.y - this.sy, share = this.heroShare();
+      const asked = this.asked && this.clock - this.askedAt < 2.5; // 'Watch Nexie clean' pressed: the page is still scrolling to her
+      if (r.h > 0 && ((top > -r.h * 0.15 && top + r.h < this.vh + r.h * 0.08) || (r.h > this.vh * 0.9 && share > 0.85))) this.play();
+      else if (!asked && share < 0.35 && (this.asked || r.y + r.h / 2 < this.sy + this.vh / 2)) this.skip(true);
+      else { this.hide(); return false; }
+    } else if (this.phase === 'show' && this.heroShare() < 0.35) this.skip(false);
     for (const a of this.L.sticky) this.follow(a);
     if (this.phase === 'idle') this.pickPerch();
     const A0 = this.perch && this.perch.isConnected ? this.anchor(this.perch) : null;

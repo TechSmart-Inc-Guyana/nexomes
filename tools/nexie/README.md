@@ -14,6 +14,9 @@ The page works without it: it shows `nexie-still.webp` until the engine has load
     cached position goes stale. `layout()` marks those perches, `follow()` re-reads only them each frame, and
     while one is stuck to the screen the canvas switches to `position: fixed` so the browser keeps her on it.
     On the cleaning page that is the estimate sidebar of the quote form (desktop widths only).
+  - The opening show belongs to the hero and never holds her back. If the visitor scrolls on before it starts she
+    skips it (`skip(true)`), part-way through she drops it (`skip(false)`); the glass clears and she goes to the
+    perch they are looking at. 'Watch Nexie clean' (`ask()`) plays the whole show again.
   - The box size comes from `BOX` (in units of her height). If a new pose reaches further,
     widen `BOX`, or she will be clipped at the canvas edge.
   - On slow devices it lowers its own resolution (`pace()`), and on 120 Hz screens it draws at 60.
