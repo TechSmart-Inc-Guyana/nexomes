@@ -13,22 +13,31 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const sm = (t) => { t = c01(t); return t * t * (3 - 2 * t); };
 const seg = (t, a, b) => c01((t - a) / (b - a));
 const key = (n) => n.replace(/[^a-z0-9]/gi, '').toLowerCase();
-const UPP = 0.01; // world units per screen pixel at the character plane
+const UPP = 0.01; // world units per page pixel at the character plane
+const HREF = 900; // the camera frames a square this many page pixels across, centred on her feet
+// The canvas is a small box around her, in units of her height, measured from her feet: to her right (our left),
+// to her left (the squeegee side), above (room for a hop with a raised hand), below (her shadow)
+const BOX = { l: 1.0, r: 1.25, top: 1.6, bottom: 0.14 };
 
 class Nexie {
   constructor(el) {
     this.el = el; this.phase = 'boot'; this.t = 0; this.clock = 0; this.cur = null;
-    this.mouse = { x: 0, y: 0, on: false }; this.travel = 1; this.perch = null;
+    this.mouse = { x: 0, y: 0, on: false }; this.travel = 1; this.perch = null; this.O = { x: 0, y: 0 }; this.q = 1; this.sx = 0; this.sy = 0;
     this.reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    this.initGL(); this.measure();
-    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(MODEL_URL, (g) => { this.build(g.scene); this.start(); }, undefined, (e) => console.error('[Nexie] model failed', e));
+    this.initGL(); this.layout();
+    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(MODEL_URL, (g) => { this.build(g.scene); this.ready(); }, undefined, (e) => console.error('[Nexie] model failed', e));
   }
 
   initGL() {
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas: this.el.gl, alpha: true, antialias: true });
-    const small = Math.min(window.innerWidth, window.innerHeight) < 600;
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, small ? 1.75 : 2));
-    this.el.gl.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cancelAnimationFrame(this.raf); this.dead = true; document.body.removeAttribute('data-live'); });
+    // The canvas lives in the page (not fixed over it): a box around Nexie that scrolls with the
+    // content, so the browser moves her during a scroll and we only draw the pixels near her.
+    const gl = this.el.gl;
+    if (gl.parentNode !== document.body) document.body.appendChild(gl);
+    Object.assign(gl.style, { position: 'absolute', left: '0', top: '0', right: 'auto', bottom: 'auto', width: '0', height: '0', visibility: 'hidden', transformOrigin: '0 0', willChange: 'transform' });
+    this.hidden = true; this.tx = 0; this.ty = 0;
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas: gl, alpha: true, antialias: true });
+    this.small = Math.min(window.screen ? Math.min(screen.width, screen.height) : 1e9, window.innerWidth, window.innerHeight) < 600;
+    gl.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cancelAnimationFrame(this.raf); this.dead = true; this.hide(); document.body.removeAttribute('data-live'); });
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.NeutralToneMapping || THREE.NoToneMapping; r.toneMappingExposure = 1.05;
     this.scene = new THREE.Scene();
@@ -36,33 +45,75 @@ class Nexie {
     this.scene.environmentIntensity = 0.85;
     const keyL = new THREE.DirectionalLight(0xfff4e2, 1.9); keyL.position.set(-4, 7, 8); this.scene.add(keyL);
     const rim = new THREE.DirectionalLight(0xdfe6ff, 0.7); rim.position.set(5, 4, -6); this.scene.add(rim);
-    this.camera = new THREE.PerspectiveCamera(20, 1, 0.5, 600);
+    // camera: maps page pixels to the world (a fixed square view around this.O); view: the same camera, cropped to the canvas box
+    const cam = this.camera = new THREE.PerspectiveCamera(20, 1, 0.5, 600), tilt = 0.14, D = (HREF * UPP / 2) / Math.tan(cam.fov * Math.PI / 360);
+    cam.position.set(0, D * Math.sin(tilt), D * Math.cos(tilt)); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+    this.view = cam.clone(); this.view.updateMatrixWorld(true);
     this.rig = new THREE.Group(); this.scene.add(this.rig);
   }
 
-  measure() {
-    this.w = Math.max(1, window.innerWidth); this.h = Math.max(1, window.innerHeight);
-    this.renderer.setSize(this.w, this.h, false);
-    const cam = this.camera, tilt = 0.14, fov = cam.fov * Math.PI / 180, D = (this.h * UPP / 2) / Math.tan(fov / 2);
-    cam.aspect = this.w / this.h; cam.position.set(0, D * Math.sin(tilt), D * Math.cos(tilt)); cam.lookAt(0, 0, 0);
-    cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+  // Sharpness: device pixels per page pixel, held under a pixel budget and lowered if the device can't keep up
+  ratio(area) {
+    const base = Math.min(window.devicePixelRatio || 1, this.small ? 1.75 : 2) * this.q, budget = this.small ? 0.9e6 : 3.5e6;
+    return Math.max(0.75, Math.round(Math.min(base, Math.sqrt(budget / Math.max(1, area))) * 20) / 20);
   }
+  hide() { if (!this.hidden) { this.hidden = true; this.el.gl.style.visibility = 'hidden'; } }
+  // Put the canvas over a page rectangle (kept inside the page) and crop the camera to it. False when there is nothing to show.
+  place(R) {
+    const L = this.L, gl = this.el.gl;
+    // The size depends only on the box, never on where it is, so moving her never reallocates the canvas; at a page edge the box slides inward
+    const w = Math.min(Math.ceil(R.w), Math.floor(L.docW)), h = Math.min(Math.ceil(R.h), Math.floor(L.docH));
+    if (w < 2 || h < 2) { this.hide(); return false; }
+    const x0 = clamp(Math.round(R.x), 0, Math.floor(L.docW) - w), y0 = clamp(Math.round(R.y), 0, Math.floor(L.docH) - h);
+    if (w !== this.Rw || h !== this.Rh || this.resharp) {
+      this.resharp = false; this.Rw = w; this.Rh = h; gl.style.width = w + 'px'; gl.style.height = h + 'px';
+      this.renderer.setDrawingBufferSize(w, h, this.ratio(w * h));
+    }
+    if (x0 !== this.Rx || y0 !== this.Ry) { this.Rx = x0; this.Ry = y0; this.tx = x0 - this.ox; this.ty = y0 - this.oy; gl.style.transform = 'translate3d(' + this.tx + 'px,' + this.ty + 'px,0)'; }
+    if (this.hidden) { this.hidden = false; gl.style.visibility = 'visible'; }
+    this.view.setViewOffset(HREF, HREF, x0 - this.O.x + HREF / 2, y0 - this.O.y + HREF / 2, w, h);
+    return true;
+  }
+  box(A, H) { return { x: A.x - BOX.l * H, y: A.y - BOX.top * H, w: (BOX.l + BOX.r) * H, h: (BOX.top + BOX.bottom) * H }; }
+  // The opening show: she walks in from the left edge and works across the card, so the box covers all of that
+  showBox(A) {
+    const H = A.H, c = this.L.card, bw = this.SQW * H / 3.9;
+    const x0 = Math.min(A.x - BOX.l * H, c.x - 1.5 * H, -1), x1 = Math.max(A.x + BOX.r * H, c.x + c.w + bw * 0.6 + 0.1 * H);
+    const y0 = Math.min(A.y - BOX.top * H, c.y - 14 - 0.3 * H), y1 = Math.max(A.y + BOX.bottom * H, c.y + c.h + 20 + 0.6 * H);
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+
+  // Reads the page once: where every perch, the stage and the card sit, in page pixels. These don't
+  // change while scrolling, so the frame loop never has to ask the browser for layout.
+  layout() {
+    const sx = window.scrollX || 0, sy = window.scrollY || 0, de = document.documentElement;
+    this.sx = sx; this.sy = sy; this.stale = false; this.since = 0;
+    this.vw = Math.max(1, window.innerWidth); this.vh = Math.max(1, window.innerHeight);
+    const doc = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height }; };
+    const body = doc(document.body), L = this.L = { docW: Math.max(1, de.clientWidth), docH: Math.max(1, body.y + body.h), perches: [], map: new Map() };
+    for (const el of document.querySelectorAll('[data-nx-perch]')) {
+      const r = doc(el), a = { el, x: r.x + r.w / 2, y: r.y + r.h - r.h * 0.06, H: clamp(Math.min(r.h * 0.9, r.w * 0.7), 96, 600), top: r.y, bottom: r.y + r.h, w: r.w, cy: r.y + r.h / 2 };
+      L.perches.push(a); L.map.set(el, a);
+    }
+    for (const k of ['stage', 'card', 'home']) L[k] = this.el[k] ? doc(this.el[k]) : null;
+    const g = this.el.gl.getBoundingClientRect(); this.ox = g.left + sx - this.tx; this.oy = g.top + sy - this.ty; this.Rx = this.Ry = null;
+  }
+  seen(a) { return a.bottom - this.sy > 0 && a.top - this.sy < this.vh && a.w > 0; }
   toWorld(px, py, z) {
-    const p = V(px / this.w * 2 - 1, -(py / this.h * 2 - 1), 0.5).unproject(this.camera), o = this.camera.position, d = p.sub(o).normalize(), k = (z - o.z) / d.z;
+    const p = V((px - this.O.x) / (HREF / 2), -(py - this.O.y) / (HREF / 2), 0.5).unproject(this.camera), o = this.camera.position, d = p.sub(o).normalize(), k = (z - o.z) / d.z;
     return V(o.x + d.x * k, o.y + d.y * k, z);
   }
-  toPx(v) { const p = v.clone().project(this.camera); return { x: (p.x + 1) / 2 * this.w, y: (1 - p.y) / 2 * this.h }; }
+  toPx(v) { const p = v.clone().project(this.camera); return { x: this.O.x + p.x * HREF / 2, y: this.O.y - p.y * HREF / 2 }; }
   toLocal(px, py, zl) { return this.rig.worldToLocal(this.toWorld(px, py, zl * this.rig.scale.x)); }
   localPx(v) { return this.toPx(this.rig.localToWorld(v.clone())); }
 
-  anchor(el) { // where she stands on a perch, in screen px, plus her height there
-    const r = el.getBoundingClientRect();
-    const H = clamp(Math.min(r.height * 0.9, r.width * 0.7), 96, 600);
-    return { x: r.left + r.width / 2, y: r.bottom - r.height * 0.06, H, vis: r.bottom > 0 && r.top < this.h && r.width > 0, cy: r.top + r.height / 2 };
+  anchor(el) { // where she stands on a perch, in page px, plus her height there
+    let a = this.L.map.get(el); if (!a) { this.layout(); a = this.L.map.get(el); }
+    return a;
   }
 
   build(model) {
-    this.model = model; this.rig.add(model); document.body.setAttribute('data-live', '1');
+    this.model = model; this.rig.add(model);
     const N = {}; model.traverse((o) => { N[key(o.name)] = o; if (o.isSkinnedMesh) o.frustumCulled = false; });
     model.updateMatrixWorld(true);
     const mq = (o) => { const q = new THREE.Quaternion(); o.getWorldQuaternion(q); return q; };
@@ -124,42 +175,69 @@ class Nexie {
   }
   setPhase(p, label) { if (this.el.stage) this.el.stage.setAttribute('data-phase', p); if (this.el.status && label) this.el.status.textContent = label; }
 
-  perches() { return Array.prototype.slice.call(document.querySelectorAll('[data-nx-perch]')); }
   pickPerch() {
-    let best = null, bd = 1e9; const target = this.h * 0.55;
-    for (const el of this.perches()) { const a = this.anchor(el); if (!a.vis) continue; const d = Math.abs(a.cy - target); if (d < bd) { bd = d; best = el; } }
+    let best = null, bd = 1e9; const target = this.sy + this.vh * 0.55;
+    for (const a of this.L.perches) { if (!this.seen(a)) continue; const d = Math.abs(a.cy - target); if (d < bd) { bd = d; best = a.el; } }
     if (!best || best === this.perch) return;
-    if (this.perch && this.perch.isConnected) { const a = this.anchor(this.perch); if (a.vis && Math.abs(a.cy - target) < bd + 90) return; }
+    if (this.perch && this.perch.isConnected) { const a = this.anchor(this.perch); if (a && this.seen(a) && Math.abs(a.cy - target) < bd + 90) return; }
     this.goTo(best);
   }
   goTo(el) {
-    if (this.perch && this.model && !this.reduced) {
-      const a = this.anchor(el), nw = this.toWorld(a.x, a.y, 0);
-      this.fromOff = this.rig.position.clone().sub(nw); this.fromS = this.rig.scale.x; this.travel = 0;
-      this.travelDur = clamp(this.fromOff.length() * 0.09 + 0.45, 0.5, 0.95);
+    const a = this.anchor(el);
+    if (this.perch && this.model && !this.reduced && this.A && a) {
+      this.from = { x: this.A.x, y: this.A.y, H: this.A.H }; this.travel = 0;
+      this.travelDur = clamp(Math.hypot(this.from.x - a.x, this.from.y - a.y) * UPP * 0.09 + 0.45, 0.5, 0.95);
     } else { this.travel = 1; }
     this.perch = el;
   }
 
+  // Compile her shaders in the background where the browser can, so the page doesn't freeze the moment she first appears
+  ready() {
+    const go = () => { if (!this.started) { this.started = true; this.start(); } };
+    try {
+      if (!this.renderer.extensions.has('KHR_parallel_shader_compile')) return go();
+      const p = this.renderer.compileAsync(this.scene, this.view); if (p && p.then) p.then(go, go); else go();
+    } catch (e) { go(); }
+    setTimeout(go, 4000);
+  }
   start() {
+    document.body.setAttribute('data-live', '1');
     window.addEventListener('pointermove', (e) => { this.mouse = { x: e.clientX, y: e.clientY, on: true }; });
     window.addEventListener('pointerdown', (e) => {
       if (this.phase !== 'idle' || !this.cur) return;
       const c = this.localPx(V(this.cur.x, this.cur.y + 1.9, 0));
-      if (Math.hypot(e.clientX - c.x, e.clientY - c.y) < 2.2 * this.rig.scale.x / UPP) this.boing = this.clock;
+      if (Math.hypot(e.pageX - c.x, e.pageY - c.y) < 2.2 * this.rig.scale.x / UPP) this.boing = this.clock;
     });
     window.addEventListener('nexie-cheer', () => { if (this.phase === 'idle') this.boing = this.clock; });
-    window.addEventListener('resize', () => this.measure());
+    // The page is re-read only when it can have moved: a resize, late fonts or images, or content changing height
+    const stale = () => { this.stale = true; };
+    window.addEventListener('resize', stale); window.addEventListener('load', stale); window.addEventListener('orientationchange', stale);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(stale, stale);
+    if (window.ResizeObserver) { this.ro = new ResizeObserver(() => { this.stale = true; if (!this.dead && this.raf) this.tick(0); }); this.ro.observe(document.body); if (this.el.stage) this.ro.observe(this.el.stage); }
     if (this.el.play) this.el.play.addEventListener('click', () => { if (this.el.stage) this.el.stage.scrollIntoView({ block: 'center', behavior: this.reduced ? 'auto' : 'smooth' }); this.play(); });
     this.prev = performance.now();
-    const loop = (now) => { this.raf = requestAnimationFrame(loop); const dt = Math.min(0.05, (now - this.prev) / 1000); this.prev = now; this.tick(dt); };
+    const loop = (now) => {
+      this.raf = requestAnimationFrame(loop); const ms = now - this.prev;
+      // On a 120 Hz screen draw every other frame: 60 a second is plenty for her and halves the work
+      if (this.n < 40) { this.n++; if (ms < 10) this.hi++; if (this.n === 40) this.fast = this.hi > 24; }
+      if (this.fast && ms < 10) return;
+      this.prev = now; this.pace(ms, this.tick(Math.min(0.05, ms / 1000)));
+    };
+    this.n = 0; this.hi = 0;
     this.raf = requestAnimationFrame(loop);
     const hero = this.el.home;
     if (this.reduced || !hero || !this.el.stage) { this.phase = 'idle'; this.setPhase('clean', 'Glass cleared.'); this.pickPerch(); }
     else { this.perch = hero; this.drawFog(); this.phase = 'wait'; this.setPhase('wiping', 'Scroll down to watch Nexie clean'); }
   }
+  // If drawn frames keep arriving slower than ~42 a second, draw fewer pixels (a softer Nexie beats a stuttering one)
+  pace(ms, drew) {
+    if (!drew || ms > 120 || document.hidden || this.clock < 2.5) return;
+    this.avg = this.avg ? this.avg * 0.92 + ms * 0.08 : ms; this.paced = (this.paced || 0) + 1;
+    if (this.paced > 50 && this.avg > 24 && this.q > 0.58) { this.q = Math.max(0.57, this.q * 0.82); this.resharp = true; this.avg = 0; this.paced = 0; }
+  }
   play() {
     if (!this.model || !this.el.stage || !this.el.home) return;
+    this.layout();
     this.perch = this.el.home; this.travel = 1; this.drawFog();
     this.phase = 'show'; this.t = 0; this.cur = null; this.cleanSent = false;
     this.setPhase('wiping', 'Nexie is on her way…');
@@ -188,18 +266,18 @@ class Nexie {
         const e = 0.5 + 0.5 * Math.sin(tt * 1.1); baseYaw = 0.12 * side; P.lean = 0.09 * side + Math.sin(tt * 0.8) * 0.025; P.pitch = 0.04; P.hR = V(-0.25, 0.35 + e * 0.12, 0.2); P.hL = V(0.3, 0.75 + e * 0.1, 0.15); P.sqA = -0.1 + 0.06 * Math.sin(tt * 1.1); P.happy = 0.45; P.sur = (tt % 5.2) > 4.5 ? 0.6 : 0;
       } else wave(7.5, 5.2);
       P.yaw = baseYaw;
-      if (this.mouse.on) { const c = this.localPx(V(0, 2, 0)); P.yaw = clamp(baseYaw * 0.5 + (this.mouse.x - c.x) / this.w * 0.9, -0.36, 0.36); P.pitch += clamp((this.mouse.y - c.y) / this.h * 0.5, -0.16, 0.22); }
+      if (this.mouse.on) { const c = this.localPx(V(0, 2, 0)); P.yaw = clamp(baseYaw * 0.5 + (this.mouse.x + this.sx - c.x) / this.vw * 0.9, -0.36, 0.36); P.pitch += clamp((this.mouse.y + this.sy - c.y) / this.vh * 0.5, -0.16, 0.22); }
     };
     if (this.phase === 'idle') {
       idle(this.clock);
-      if (this.travel < 1) { const e = Math.sin(this.travel * Math.PI), dir = this.fromOff && this.fromOff.x > 0 ? -1 : 1; P.fL = P.fR = e * 0.3; P.squash = 1 + e * 0.1; P.yaw = dir * 0.55 * e; P.happy = 0.9; P.hR = V(-0.3, 1.3 * e, 0.1); P.hL = V(0.3, 0.6 + 0.8 * e, 0.1); P.lean = -dir * 0.12 * e; P.fast = 24; }
+      if (this.travel < 1) { const e = Math.sin(this.travel * Math.PI), dir = this.from && this.from.x > A0.x ? -1 : 1; P.fL = P.fR = e * 0.3; P.squash = 1 + e * 0.1; P.yaw = dir * 0.55 * e; P.happy = 0.9; P.hR = V(-0.3, 1.3 * e, 0.1); P.hL = V(0.3, 0.6 + 0.8 * e, 0.1); P.lean = -dir * 0.12 * e; P.fast = 24; }
       if (this.boing != null) {
         const u = (this.clock - this.boing) / 0.9;
         if (u >= 1) this.boing = null; else { const e = Math.sin(u * Math.PI); P.y += e * 0.9; P.squash = 1 + Math.sin(u * Math.PI * 2) * 0.12; P.happy = 1; P.br = u > 0.25 && u < 0.8 ? 1 : 0; P.hR = V(-0.3, 1.9 * e, 0.1); P.hL = V(0.2, 1.3, 0.1); P.fL = P.fR = e * 0.25; P.fast = 22; }
       }
       return P;
     }
-    const cr = this.el.card.getBoundingClientRect(), cp = { x: cr.left, y: cr.top, w: cr.width, h: cr.height }, sc = this.rig.scale.x;
+    const cp = this.L.card, sc = this.rig.scale.x;
     const T1 = 1.5, T2 = 2.4, T3 = 6.0, T4 = 6.9, T5 = 8.6;
     if (t < T1) {
       const u = t / T1, startX = this.toLocal(Math.min(-A0.H * 0.6, A0.x - A0.H * 1.6), A0.y, 0).x, hop = Math.abs(Math.sin(u * Math.PI * 3));
@@ -235,18 +313,34 @@ class Nexie {
     return P;
   }
 
+  // One frame. Returns true when it drew.
   tick(dt) {
-    if (!this.model) return;
+    if (!this.model || this.dead) return false;
+    if (this.stale || (this.since += dt) > 1.5) this.layout(); else { this.sx = window.scrollX || 0; this.sy = window.scrollY || 0; }
     this.clock += dt; if (this.phase === 'show') this.t += dt;
-    if (this.phase === 'wait') { const r = this.el.home.getBoundingClientRect(); if (r.height > 0 && r.top > -r.height * 0.15 && r.bottom < this.h + r.height * 0.08) this.play(); else { this.renderer.clear(); return; } }
+    if (this.phase === 'wait') { const r = this.L.home, top = r.y - this.sy; if (r.h > 0 && top > -r.h * 0.15 && top + r.h < this.vh + r.h * 0.08) this.play(); else { this.hide(); return false; } }
     if (this.phase === 'idle') this.pickPerch();
-    if (!this.perch || !this.perch.isConnected) { this.perch = null; this.renderer.clear(); return; }
-    // place the rig on its perch (it rides the page as you scroll)
-    const A0 = this.anchor(this.perch), aw = this.toWorld(A0.x, A0.y, 0), sT = A0.H * UPP / 3.9, rig = this.rig;
-    if (this.travel < 1) {
-      this.travel = Math.min(1, this.travel + dt / this.travelDur); const u = sm(this.travel), s = lerp(this.fromS, sT, u);
-      rig.position.copy(aw).addScaledVector(this.fromOff, 1 - u); rig.position.y += Math.sin(this.travel * Math.PI) * 1.3 * s; rig.scale.setScalar(s);
-    } else { rig.position.copy(aw); rig.scale.setScalar(sT); }
+    const A0 = this.perch && this.perch.isConnected ? this.anchor(this.perch) : null;
+    if (!A0) { this.perch = null; this.hide(); return false; }
+    // Where she stands this frame, in page px (mid-hop: between the two perches). The camera is centred on that spot.
+    const rig = this.rig, hop = this.travel < 1; let G = A0, arc = 0;
+    if (hop) {
+      this.travel = Math.min(1, this.travel + dt / this.travelDur); const u = sm(this.travel), f = this.from;
+      G = { x: lerp(f.x, A0.x, u), y: lerp(f.y, A0.y, u), H: lerp(f.H, A0.H, u) }; arc = Math.sin(this.travel * Math.PI) * 1.3;
+    }
+    this.A = G; this.O.x = G.x; this.O.y = G.y;
+    const s = G.H * UPP / 3.9, R = this.phase === 'show' ? this.showBox(A0) : this.box(G, hop ? Math.max(this.from.H, A0.H) : G.H);
+    if (!this.place(R)) return false;
+    // Out of sight: never draw. With nothing in progress there is nothing to work out either;
+    // a show or a hop carries on unseen, so it is where it should be when she scrolls back into view.
+    const seen = this.Ry - this.sy < this.vh + 60 && this.Ry + this.Rh - this.sy > -60;
+    if (hop || this.boing != null) this.settle = this.clock + 1.2;
+    if (this.phase === 'idle' && !hop && this.boing == null) {
+      if (!seen) return false;
+      // Reduced motion: she holds a still pose, so one drawing per place is enough
+      if (this.reduced) { const k = this.Rx + ',' + this.Ry + ',' + this.Rw + ',' + this.Rh; if (k !== this.still) { this.still = k; this.settle = this.clock + 1; } if (this.clock > this.settle) return false; }
+    }
+    rig.position.set(0, arc * s, 0); rig.scale.setScalar(s);
     rig.updateMatrixWorld(true);
     const sc = rig.scale.x, P = this.pose(this.t, A0), A = this.arms, body = this.C.body.b;
     if (P.blade) {
@@ -291,7 +385,7 @@ class Nexie {
     const hw = new THREE.Vector3(); A.L.hand.getWorldPosition(hw); rig.worldToLocal(hw);
     this.sq.position.copy(hw); this.sq.rotation.set(0.05, c.yaw * 0.5, c.sqA + c.lean); this.sq.updateMatrixWorld(true);
     if (P.blade && this.fog && this.el.stage) {
-      const tp = this.toPx(V(0, this.SQL, 0).applyMatrix4(this.sq.matrixWorld)), s = this.el.stage.getBoundingClientRect(), tip = { x: tp.x - s.left, y: tp.y - s.top };
+      const tp = this.toPx(V(0, this.SQL, 0).applyMatrix4(this.sq.matrixWorld)), tip = { x: tp.x - this.L.stage.x, y: tp.y - this.L.stage.y };
       if (P.wiping && this.lastBlade) this.erase(this.lastBlade, tip, this.SQW * sc / UPP * 0.92);
       this.lastBlade = tip;
     } else this.lastBlade = null;
@@ -302,10 +396,11 @@ class Nexie {
       if (d.Surprised != null) inf[d.Surprised] = c.sur;
       if (d.Closed != null) inf[d.Closed] = left ? c.bl : c.br;
     }
-    const air = (this.travel < 1 ? Math.sin(this.travel * Math.PI) * 1.3 : 0) + Math.abs(c.y);
-    this.shadow.position.set(c.x, Math.min(c.y, 0) - 0.02 - (this.travel < 1 ? Math.sin(this.travel * Math.PI) * 1.3 : 0), 0.1);
+    const air = arc + Math.abs(c.y);
+    this.shadow.position.set(c.x, Math.min(c.y, 0) - 0.02 - arc, 0.1);
     const ss = clamp(1 - air * 0.22, 0.4, 1); this.shadow.scale.set(ss, ss, 1); this.shadow.material.opacity = this.travel < 1 ? ss * 0.5 : ss;
-    this.renderer.render(this.scene, this.camera);
+    if (seen) this.renderer.render(this.scene, this.view);
+    return seen;
   }
 }
 
