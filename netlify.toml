@@ -5,7 +5,7 @@
 [build.environment]
   NODE_VERSION = "22"
   # Public values that end up in the browser bundle by design
-  SECRETS_SCAN_OMIT_KEYS = "PLACE_API,VITE_SUPABASE_URL,VITE_SUPABASE_PUBLISHABLE_KEY,ADMIN_USERNAME"
+  SECRETS_SCAN_OMIT_KEYS = "PLACE_API,VITE_SUPABASE_URL,VITE_SUPABASE_PUBLISHABLE_KEY,ADMIN_USERNAME,SITE_URL"
 
 [functions]
   directory = "netlify/functions"
