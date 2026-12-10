@@ -5,6 +5,14 @@ The page works without it: it shows `nexie-still.webp` until the engine has load
 
 - `engine.js` — the engine (three.js). Nexie stands on any element with `data-nx-perch`
   and hops between them as the page scrolls.
+  - Her canvas (`#nx-gl`) is a small box in the page around her, not a layer fixed over the
+    screen. It scrolls with the content, so the browser keeps her in step with the page, and
+    only the pixels near her are drawn. A hop moves the box with a CSS transform.
+  - The engine reads the page layout once (`layout()`), then again only on a resize, when the
+    page changes height, and every 1.5 s as a safety net. The frame loop does no layout reads.
+  - The box size comes from `BOX` (in units of her height). If a new pose reaches further,
+    widen `BOX`, or she will be clipped at the canvas edge.
+  - On slow devices it lowers its own resolution (`pace()`), and on 120 Hz screens it draws at 60.
 - `public/cleaning/nexie-rig.glb` — the rigged model, meshopt-compressed
   (`npx @gltf-transform/cli meshopt nexie-rig-source.glb nexie-rig.glb`).
 
