@@ -1,5 +1,6 @@
 import { createSign } from 'node:crypto'
 import { hasDb, supabaseAdmin } from './db.js'
+import { hasNotion, createRow, updateRow } from './notion.js'
 
 // Public booking API, shared by netlify/functions/{booking-slots,submit-assessment}.js and
 // the Vite dev middleware. Saves assessment requests with the Supabase secret key and books
@@ -136,22 +137,43 @@ function buildRow(f, callAt) {
 
 const isoDate = ms => new Date(ms).toISOString().slice(0, 10)
 
-// Calendar event for a saved request; the notes lead with the admin link
-function eventFor(env, row, id) {
-  const url = `${(env.SITE_URL || 'https://nexomes.com').replace(/\/+$/, '')}/admin/requests?id=${id}`
-  const addr = [row.address, row.city, [row.state, row.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')
-  const map = row.place_id
-    ? `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(row.place_id)}`
-    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`
+const fullAddress = row => [row.address, row.city, [row.state, row.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')
+const mapLink = row => (row.place_id
+  ? `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(row.place_id)}`
+  : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddress(row))}`)
+
+// The request in plain lines, for the calendar notes and the body of its database row
+function details(row) {
   const v = x => x ?? '—'
-  const description = [
-    `Request: ${url}`, '',
+  return [
     `Name: ${row.name}`, `Phone: ${row.phone}`, `Email: ${row.email}`, `Relationship: ${v(row.relationship)}`, '',
-    `Property: ${addr}`, `Map: ${map}`, `Type: ${v(row.property_type)} · ${v(row.units)} unit(s) · ${v(row.beds)} bd / ${v(row.baths)} ba`, `Occupancy: ${v(row.occupancy)}`, '',
+    `Property: ${fullAddress(row)}`, `Map: ${mapLink(row)}`, `Type: ${v(row.property_type)} · ${v(row.units)} unit(s) · ${v(row.beds)} bd / ${v(row.baths)} ba`, `Occupancy: ${v(row.occupancy)}`, '',
     `Situation: ${row.distress.join(', ')}`, `Condition: ${v(row.condition)}`, `Timeline: ${v(row.timeline)}`,
     ...(row.notes ? ['', 'Notes:', row.notes] : []), '',
     `Reference: ${row.reference}`,
-  ].join('\n')
+  ]
+}
+
+// Row for the Owner Assessment Requests database: [column, kind, value, options for a new column]
+function recordFor(row) {
+  return [
+    ['Name', 'title', row.name],
+    ['Status', 'select', 'Open', ['Open', 'Closed']],
+    ['Call time', 'date', row.call_at],
+    ['Phone', 'phone', row.phone], ['Email', 'email', row.email],
+    ['Address', 'text', row.address], ['City', 'text', row.city], ['State', 'text', row.state], ['ZIP', 'text', row.zip],
+    ['Situation', 'multi', row.distress], ['Condition', 'select', row.condition], ['Timeline', 'select', row.timeline],
+    ['Relationship', 'select', row.relationship], ['Property type', 'select', row.property_type], ['Occupancy', 'select', row.occupancy],
+    ['Units', 'number', row.units], ['Beds', 'number', row.beds], ['Baths', 'number', row.baths],
+    ['Notes', 'text', row.notes], ['Map', 'url', mapLink(row)], ['Reference', 'text', row.reference], ['Calendar event', 'url', null],
+  ]
+}
+
+// Calendar event for a saved request; the notes lead with a link to the saved record
+// (its row in the team database, or the admin portal for a request saved to Supabase)
+function eventFor(env, row, id, link) {
+  const url = link || `${(env.SITE_URL || 'https://nexomes.com').replace(/\/+$/, '')}/admin/requests?id=${id}`
+  const description = [`Request: ${url}`, '', ...details(row)].join('\n')
   const base = { description, source: { title: `NexOmes request ${row.reference}`, url } }
 
   if (row.call_at) {
@@ -194,7 +216,8 @@ export async function handleSubmit(env, body) {
   if (f._honey) return { statusCode: 200, body: { success: true } }
   const problem = validate(f)
   if (problem) return { statusCode: 400, body: { success: false, message: problem } }
-  if (!hasDb(env)) return { statusCode: 500, body: { success: false, message: 'Supabase is not configured. Set SUPABASE_SECRET_KEY.' } }
+  const useNotion = hasNotion(env, 'NOTION_ASSESSMENT_DB_ID')
+  if (!useNotion && !hasDb(env)) return { statusCode: 500, body: { success: false, message: 'No request store is configured. Set NOTION_TOKEN and NOTION_ASSESSMENT_DB_ID.' } }
 
   let callAt = null
   if (f.slot) {
@@ -215,27 +238,42 @@ export async function handleSubmit(env, body) {
     callAt = new Date(start).toISOString()
   }
 
-  const db = supabaseAdmin(env)
   const row = buildRow(f, callAt)
-  const { data, error } = await db.from('assessment_requests').insert(row).select('id').single()
-  if (error) {
-    console.error('[booking] save:', error.message)
-    return { statusCode: 500, body: { success: false, message: 'Could not save the request.' } }
-  }
 
-  // The request is saved either way; a missing event shows as no calendar_event_id
+  // Save the request: to the team database when it is set up, otherwise (or if that fails) to Supabase
+  let saved = null // { id, link, notion }
+  if (useNotion) {
+    try {
+      const page = await createRow(env, env.NOTION_ASSESSMENT_DB_ID, recordFor(row), details(row).join('\n'))
+      saved = { id: page.id, link: page.url, notion: true }
+    } catch (e) {
+      console.error('[booking] save:', e.message)
+    }
+  }
+  if (!saved && hasDb(env)) {
+    const { data, error } = await supabaseAdmin(env).from('assessment_requests').insert(row).select('id').single()
+    if (error) console.error('[booking] save:', error.message)
+    else saved = { id: data.id, link: null, notion: false }
+  }
+  if (!saved) return { statusCode: 500, body: { success: false, message: 'Could not save the request.' } }
+
+  // The request is saved either way; a missing event shows as no calendar link on the record
   let booked = false
   if (hasCalendar(env)) {
     try {
-      const ev = await calendarPost(env, `/calendars/${encodeURIComponent(env.GOOGLE_CALENDAR_ID)}/events`, eventFor(env, row, data.id))
+      const ev = await calendarPost(env, `/calendars/${encodeURIComponent(env.GOOGLE_CALENDAR_ID)}/events`, eventFor(env, row, saved.id, saved.link))
       booked = true
-      const { error: linkError } = await db.from('assessment_requests').update({ calendar_event_id: ev.id }).eq('id', data.id)
-      if (linkError) console.error('[booking] link event:', linkError.message)
+      if (saved.notion) {
+        if (ev.htmlLink) await updateRow(env, env.NOTION_ASSESSMENT_DB_ID, saved.id, [['Calendar event', 'url', ev.htmlLink]]).catch(e => console.error('[booking] link event:', e.message))
+      } else {
+        const { error: linkError } = await supabaseAdmin(env).from('assessment_requests').update({ calendar_event_id: ev.id }).eq('id', saved.id)
+        if (linkError) console.error('[booking] link event:', linkError.message)
+      }
     } catch (e) {
       console.error('[booking] event:', e.message)
     }
   }
-  return { statusCode: 200, body: { success: true, id: data.id, reference: row.reference, callAt, booked } }
+  return { statusCode: 200, body: { success: true, id: saved.id, reference: row.reference, callAt, booked } }
 }
 
 // Shared with netlify/lib/cleaning.js (same service account, a different calendar)

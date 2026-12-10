@@ -1,18 +1,19 @@
-import { hasDb, supabaseAdmin } from './db.js'
+import { hasNotion, createRow, updateRow } from './notion.js'
 import { TZ, zoneParts, zoned, calendarPost } from './booking.js'
 
 // NexOmes Cleaning booking API, shared by netlify/functions/{cleaning-slots,submit-cleaning}.js
 // and the Vite dev middleware. The page at /cleaning/ posts here.
 //
-// A request is saved to Supabase (cleaning_requests) and held on the NexOmes Cleaning Google
-// Calendar as a "Pending" event that fills its time window, so the same window can't be taken
-// twice. The crew confirms by editing that event. One job runs at a time: a window is full as
-// soon as anything on the calendar overlaps it.
+// A request is saved as a row in the team's Cleaning Requests database (see notion.js) and
+// held on the NexOmes Cleaning Google Calendar as a "Pending" event that fills its time
+// window, so the same window can't be taken twice. The crew confirms by editing that event.
+// One job runs at a time: a window is full as soon as anything on the calendar overlaps it.
 //
 // Uses the same service account as the assessment calls (GOOGLE_SA_EMAIL, GOOGLE_SA_PRIVATE_KEY)
 // and its own calendar, GOOGLE_CLEANING_CALENDAR_ID, shared with that account
-// ("Make changes to events"). Without the calendar, requests are still saved; without the
-// table, they are still held on the calendar. If neither works the page falls back to email.
+// ("Make changes to events"). The database needs NOTION_TOKEN and NOTION_CLEANING_DB_ID.
+// Without the calendar, requests are still saved; without the database, they are still held
+// on the calendar. If neither works the page falls back to email.
 
 const DAYS_AHEAD = 60
 const CHUNK_MS = 28 * 86_400_000 // free/busy is asked for in four-week pieces
@@ -20,9 +21,9 @@ const LEAD_MS = 2 * 60 * 60 * 1000 // a window can be requested until 2 hours be
 
 // Time windows, New York time [start hour, end hour]. Sunday has one afternoon window.
 export const WINDOWS = {
-  am: { label: 'Morning, 8 to 11', from: 8, to: 11 },
-  mid: { label: 'Midday, 11 to 3', from: 11, to: 15 },
-  pm: { label: 'Afternoon, 3 to 6', from: 15, to: 18 },
+  am: { label: 'Morning 8 to 11', from: 8, to: 11 },
+  mid: { label: 'Midday 11 to 3', from: 11, to: 15 },
+  pm: { label: 'Afternoon 3 to 6', from: 15, to: 18 },
   sun: { label: 'Sunday afternoon', from: 12, to: 18 },
 }
 const windowsFor = dow => (dow === 0 ? ['sun'] : ['am', 'mid', 'pm'])
@@ -198,6 +199,28 @@ function describe(f, row) {
   ].join('\n')
 }
 
+// Row for the Cleaning Requests database: [column, kind, value, options for a new column]
+function recordFor(f, row) {
+  const s = SERVICES[f.service]
+  const extras = [f.pets && 'Pets', !s.inclusive && f.inside_oven && 'Inside oven', !s.inclusive && f.inside_fridge && 'Inside refrigerator'].filter(Boolean)
+  return [
+    ['Name', 'title', f.name],
+    ['Status', 'select', 'Pending', ['Pending', 'Confirmed', 'Done', 'Cancelled']],
+    ['Service', 'select', s.name, Object.values(SERVICES).map(x => x.name)],
+    ['Size', 'text', f.service === 'str' ? BEDS[f.bedrooms][0] : `${f.sqft.toLocaleString('en-US')} sq ft`],
+    ['Clean date', 'date', row.clean_date],
+    ['Window', 'select', f.window ? WINDOWS[f.window].label : '', Object.values(WINDOWS).map(w => w.label)],
+    ['Estimate', 'number', row.estimate, 'dollar'],
+    ['Town', 'text', f.town],
+    ['Laundry loads', 'number', f.service === 'str' ? f.laundry_loads : null],
+    ['Extras', 'multi', extras, ['Pets', 'Inside oven', 'Inside refrigerator']],
+    ['Guest checks out', 'date', f.checkout_at],
+    ['Next guest checks in', 'date', f.checkin_at],
+    ['Email', 'email', f.email], ['Phone', 'phone', f.phone], ['Address', 'text', f.address], ['Notes', 'text', f.notes],
+    ['Source', 'text', row.source], ['Reference', 'text', row.reference], ['Calendar event', 'url', null],
+  ]
+}
+
 function eventFor(f, row, now) {
   const s = SERVICES[f.service]
   const size = f.service === 'str' ? BEDS[f.bedrooms][0] : `${f.sqft} sq ft`
@@ -255,20 +278,19 @@ export async function handleCleaningSubmit(env, body, now = Date.now()) {
 
   // Save and hold independently: either one is enough for the crew to see the request
   let id = null
-  if (hasDb(env)) {
-    const { data, error: saveError } = await supabaseAdmin(env).from('cleaning_requests').insert(row).select('id').single()
-    if (saveError) console.error('[cleaning] save:', saveError.message)
-    else id = data.id
+  if (hasNotion(env, 'NOTION_CLEANING_DB_ID')) {
+    try {
+      id = (await createRow(env, env.NOTION_CLEANING_DB_ID, recordFor(f, row), describe(f, row).split('\n').slice(3).join('\n'))).id
+    } catch (e) {
+      console.error('[cleaning] save:', e.message)
+    }
   }
   let eventId = null
   if (calendar) {
     try {
       const ev = await calendarPost(env, `/calendars/${encodeURIComponent(env.GOOGLE_CLEANING_CALENDAR_ID)}/events`, eventFor(f, row, now))
       eventId = ev.id
-      if (id) {
-        const { error: linkError } = await supabaseAdmin(env).from('cleaning_requests').update({ calendar_event_id: ev.id }).eq('id', id)
-        if (linkError) console.error('[cleaning] link event:', linkError.message)
-      }
+      if (id && ev.htmlLink) await updateRow(env, env.NOTION_CLEANING_DB_ID, id, [['Calendar event', 'url', ev.htmlLink]]).catch(e => console.error('[cleaning] link event:', e.message))
     } catch (e) {
       console.error('[cleaning] event:', e.message)
     }
