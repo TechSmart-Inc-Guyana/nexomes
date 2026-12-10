@@ -678,7 +678,7 @@ $('copy').addEventListener('click',function(){var b=this;try{navigator.clipboard
 (function(){
 window.NEXIE={model:'/cleaning/nexie-rig.glb'};
 var c=navigator.connection||{};if(c.saveData)return;
-function go(){var s=document.createElement('script');s.src='/cleaning/nexie-engine.js?v=4';s.async=true;document.body.appendChild(s)}
+function go(){var s=document.createElement('script');s.src='/cleaning/nexie-engine.js?v=5';s.async=true;document.body.appendChild(s)}
 function soon(){(window.requestIdleCallback||function(f){setTimeout(f,120)})(go,{timeout:1500})}
 if(document.readyState==='complete')soon();else window.addEventListener('load',soon);
 })();
