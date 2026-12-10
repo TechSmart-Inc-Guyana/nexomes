@@ -10,6 +10,10 @@ The page works without it: it shows `nexie-still.webp` until the engine has load
     only the pixels near her are drawn. A hop moves the box with a CSS transform.
   - The engine reads the page layout once (`layout()`), then again only on a resize, when the
     page changes height, and every 1.5 s as a safety net. The frame loop does no layout reads.
+  - A perch inside a `position: sticky` (or fixed) box moves on the page while the visitor scrolls, so the
+    cached position goes stale. `layout()` marks those perches, `follow()` re-reads only them each frame, and
+    while one is stuck to the screen the canvas switches to `position: fixed` so the browser keeps her on it.
+    On the cleaning page that is the estimate sidebar of the quote form (desktop widths only).
   - The box size comes from `BOX` (in units of her height). If a new pose reaches further,
     widen `BOX`, or she will be clipped at the canvas edge.
   - On slow devices it lowers its own resolution (`pace()`), and on 120 Hz screens it draws at 60.

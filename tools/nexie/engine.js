@@ -58,18 +58,25 @@ class Nexie {
     return Math.max(0.75, Math.round(Math.min(base, Math.sqrt(budget / Math.max(1, area))) * 20) / 20);
   }
   hide() { if (!this.hidden) { this.hidden = true; this.el.gl.style.visibility = 'hidden'; } }
-  // Put the canvas over a page rectangle (kept inside the page) and crop the camera to it. False when there is nothing to show.
+  // Put the canvas over a page rectangle and crop the camera to it. False when there is nothing to show.
+  // While her perch is stuck to the screen (a sticky sidebar) the canvas is pinned to the screen too; otherwise it is
+  // part of the page. Either way the browser, not a script, keeps her in place between frames.
   place(R) {
-    const L = this.L, gl = this.el.gl;
-    // The size depends only on the box, never on where it is, so moving her never reallocates the canvas; at a page edge the box slides inward
+    const L = this.L, gl = this.el.gl, pin = !!this.pin;
+    // The size depends only on the box, never on where it is, so moving her never reallocates the canvas
     const w = Math.min(Math.ceil(R.w), Math.floor(L.docW)), h = Math.min(Math.ceil(R.h), Math.floor(L.docH));
     if (w < 2 || h < 2) { this.hide(); return false; }
-    const x0 = clamp(Math.round(R.x), 0, Math.floor(L.docW) - w), y0 = clamp(Math.round(R.y), 0, Math.floor(L.docH) - h);
+    let x0, y0;
+    if (pin) { x0 = Math.round(R.x - this.sx) + this.sx; y0 = Math.round(R.y - this.sy) + this.sy; } // whole screen pixels
+    else { x0 = clamp(Math.round(R.x), 0, Math.floor(L.docW) - w); y0 = clamp(Math.round(R.y), 0, Math.floor(L.docH) - h); } // kept inside the page
     if (w !== this.Rw || h !== this.Rh || this.resharp) {
       this.resharp = false; this.Rw = w; this.Rh = h; gl.style.width = w + 'px'; gl.style.height = h + 'px';
       this.renderer.setDrawingBufferSize(w, h, this.ratio(w * h));
     }
-    if (x0 !== this.Rx || y0 !== this.Ry) { this.Rx = x0; this.Ry = y0; this.tx = x0 - this.ox; this.ty = y0 - this.oy; gl.style.transform = 'translate3d(' + this.tx + 'px,' + this.ty + 'px,0)'; }
+    if (pin !== this.pinned) { this.pinned = pin; gl.style.position = pin ? 'fixed' : 'absolute'; this.tk = null; }
+    const tx = pin ? x0 - this.sx : x0 - this.ox, ty = pin ? y0 - this.sy : y0 - this.oy, tk = tx + ',' + ty;
+    if (tk !== this.tk) { this.tk = tk; if (!pin) { this.tx = tx; this.ty = ty; } gl.style.transform = 'translate3d(' + tx + 'px,' + ty + 'px,0)'; }
+    this.Rx = x0; this.Ry = y0;
     if (this.hidden) { this.hidden = false; gl.style.visibility = 'visible'; }
     this.view.setViewOffset(HREF, HREF, x0 - this.O.x + HREF / 2, y0 - this.O.y + HREF / 2, w, h);
     return true;
@@ -90,15 +97,29 @@ class Nexie {
     this.sx = sx; this.sy = sy; this.stale = false; this.since = 0;
     this.vw = Math.max(1, window.innerWidth); this.vh = Math.max(1, window.innerHeight);
     const doc = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height }; };
-    const body = doc(document.body), L = this.L = { docW: Math.max(1, de.clientWidth), docH: Math.max(1, body.y + body.h), perches: [], map: new Map() };
+    const body = doc(document.body), old = this.L && this.L.map, L = this.L = { docW: Math.max(1, de.clientWidth), docH: Math.max(1, body.y + body.h), perches: [], sticky: [], map: new Map() };
     for (const el of document.querySelectorAll('[data-nx-perch]')) {
-      const r = doc(el), a = { el, x: r.x + r.w / 2, y: r.y + r.h - r.h * 0.06, H: clamp(Math.min(r.h * 0.9, r.w * 0.7), 96, 600), top: r.y, bottom: r.y + r.h, w: r.w, cy: r.y + r.h / 2 };
-      L.perches.push(a); L.map.set(el, a);
+      const r = doc(el), was = old && old.get(el), a = { el, x: r.x + r.w / 2, y: r.y + r.h - r.h * 0.06, H: clamp(Math.min(r.h * 0.9, r.w * 0.7), 96, 600), top: r.y, bottom: r.y + r.h, w: r.w, cy: r.y + r.h / 2 };
+      // A perch inside a sticky container holds still on screen while the page scrolls, so its place in the page
+      // changes with every scroll step. Those are re-measured each frame (follow()); the others never are.
+      if (was && !this.restyle) { a.sticky = was.sticky; a.stuck = was.stuck; a.pv = was.pv; a.ps = was.ps; }
+      else { a.sticky = false; for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p).position; if (s === 'sticky' || s === '-webkit-sticky' || s === 'fixed') { a.sticky = true; break; } } }
+      L.perches.push(a); L.map.set(el, a); if (a.sticky) L.sticky.push(a);
     }
+    this.restyle = false;
     for (const k of ['stage', 'card', 'home']) L[k] = this.el[k] ? doc(this.el[k]) : null;
-    const g = this.el.gl.getBoundingClientRect(); this.ox = g.left + sx - this.tx; this.oy = g.top + sy - this.ty; this.Rx = this.Ry = null;
+    if (!this.pinned) { const g = this.el.gl.getBoundingClientRect(); this.ox = g.left + sx - this.tx; this.oy = g.top + sy - this.ty; }
+    this.tk = null;
   }
   seen(a) { return a.bottom - this.sy > 0 && a.top - this.sy < this.vh && a.w > 0; }
+  // Re-measure a perch in a sticky container, and note whether it is stuck: the page moved and it did not
+  follow(a) {
+    const r = a.el.getBoundingClientRect(), sx = this.sx, sy = this.sy;
+    if (a.pv != null && Math.abs(sy - a.ps) > 0.5) a.stuck = Math.abs(r.top - a.pv) < 0.5;
+    a.pv = r.top; a.ps = sy;
+    a.x = r.left + sx + r.width / 2; a.y = r.bottom + sy - r.height * 0.06; a.H = clamp(Math.min(r.height * 0.9, r.width * 0.7), 96, 600);
+    a.top = r.top + sy; a.bottom = r.bottom + sy; a.w = r.width; a.cy = r.top + sy + r.height / 2;
+  }
   toWorld(px, py, z) {
     const p = V((px - this.O.x) / (HREF / 2), -(py - this.O.y) / (HREF / 2), 0.5).unproject(this.camera), o = this.camera.position, d = p.sub(o).normalize(), k = (z - o.z) / d.z;
     return V(o.x + d.x * k, o.y + d.y * k, z);
@@ -210,8 +231,8 @@ class Nexie {
     });
     window.addEventListener('nexie-cheer', () => { if (this.phase === 'idle') this.boing = this.clock; });
     // The page is re-read only when it can have moved: a resize, late fonts or images, or content changing height
-    const stale = () => { this.stale = true; };
-    window.addEventListener('resize', stale); window.addEventListener('load', stale); window.addEventListener('orientationchange', stale);
+    const stale = () => { this.stale = true; }, restyle = () => { this.stale = this.restyle = true; };
+    window.addEventListener('resize', restyle); window.addEventListener('load', stale); window.addEventListener('orientationchange', restyle);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(stale, stale);
     if (window.ResizeObserver) { this.ro = new ResizeObserver(() => { this.stale = true; if (!this.dead && this.raf) this.tick(0); }); this.ro.observe(document.body); if (this.el.stage) this.ro.observe(this.el.stage); }
     if (this.el.play) this.el.play.addEventListener('click', () => { if (this.el.stage) this.el.stage.scrollIntoView({ block: 'center', behavior: this.reduced ? 'auto' : 'smooth' }); this.play(); });
@@ -319,6 +340,7 @@ class Nexie {
     if (this.stale || (this.since += dt) > 1.5) this.layout(); else { this.sx = window.scrollX || 0; this.sy = window.scrollY || 0; }
     this.clock += dt; if (this.phase === 'show') this.t += dt;
     if (this.phase === 'wait') { const r = this.L.home, top = r.y - this.sy; if (r.h > 0 && top > -r.h * 0.15 && top + r.h < this.vh + r.h * 0.08) this.play(); else { this.hide(); return false; } }
+    for (const a of this.L.sticky) this.follow(a);
     if (this.phase === 'idle') this.pickPerch();
     const A0 = this.perch && this.perch.isConnected ? this.anchor(this.perch) : null;
     if (!A0) { this.perch = null; this.hide(); return false; }
@@ -328,7 +350,7 @@ class Nexie {
       this.travel = Math.min(1, this.travel + dt / this.travelDur); const u = sm(this.travel), f = this.from;
       G = { x: lerp(f.x, A0.x, u), y: lerp(f.y, A0.y, u), H: lerp(f.H, A0.H, u) }; arc = Math.sin(this.travel * Math.PI) * 1.3;
     }
-    this.A = G; this.O.x = G.x; this.O.y = G.y;
+    this.A = G; this.O.x = G.x; this.O.y = G.y; this.pin = !hop && !!A0.sticky && !!A0.stuck;
     const s = G.H * UPP / 3.9, R = this.phase === 'show' ? this.showBox(A0) : this.box(G, hop ? Math.max(this.from.H, A0.H) : G.H);
     if (!this.place(R)) return false;
     // Out of sight: never draw. With nothing in progress there is nothing to work out either;
