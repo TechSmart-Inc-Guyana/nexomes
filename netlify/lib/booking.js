@@ -237,3 +237,6 @@ export async function handleSubmit(env, body) {
   }
   return { statusCode: 200, body: { success: true, id: data.id, reference: row.reference, callAt, booked } }
 }
+
+// Shared with netlify/lib/cleaning.js (same service account, a different calendar)
+export { zoneParts, zoned, calendarPost }

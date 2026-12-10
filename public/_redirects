@@ -8,5 +8,9 @@
 /booking-slots      /.netlify/functions/booking-slots      200
 /submit-assessment  /.netlify/functions/submit-assessment  200
 
+# NexOmes Cleaning page (/cleaning/): open time windows and submit (hold + save)
+/cleaning-slots     /.netlify/functions/cleaning-slots     200
+/submit-cleaning    /.netlify/functions/submit-cleaning    200
+
 # SPA fallback for client-side routes (/admin, /admin/requests, ...)
 /*               /index.html                         200

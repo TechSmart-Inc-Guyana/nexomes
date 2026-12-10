@@ -44,3 +44,37 @@ alter table public.assessment_requests add column if not exists calendar_event_i
 -- insert directly; the form now goes through /submit-assessment.
 alter table public.assessment_requests enable row level security;
 drop policy if exists "Public can submit assessment requests" on public.assessment_requests;
+
+-- NexOmes Cleaning requests from the form at /cleaning/. Only the server API (secret key)
+-- can read or write: the form posts to /submit-cleaning.
+create table if not exists public.cleaning_requests (
+  id            uuid primary key default gen_random_uuid(),
+  created_at    timestamptz not null default now(),
+  reference     text not null check (char_length(reference) <= 40),
+  status        text not null default 'pending' check (status in ('pending', 'confirmed', 'done', 'cancelled')),
+  service       text not null check (service in ('str', 'standard', 'deep', 'moveout', 'post')),
+  town          text check (char_length(town) <= 80),
+  bedrooms      text check (char_length(bedrooms) <= 40),
+  sqft          int check (sqft between 0 and 100000),
+  laundry_loads int not null default 0 check (laundry_loads between 0 and 10),
+  pets          boolean not null default false,
+  inside_oven   boolean not null default false,
+  inside_fridge boolean not null default false,
+  estimate      int check (estimate between 0 and 100000),
+  checkout_at   timestamptz,
+  checkin_at    timestamptz,
+  clean_date    date,
+  clean_window  text check (clean_window in ('am', 'mid', 'pm', 'sun')),
+  name          text not null check (char_length(name) between 1 and 200),
+  email         text not null check (char_length(email) <= 320),
+  phone         text check (char_length(phone) <= 40),
+  address       text check (char_length(address) <= 300),
+  notes         text check (char_length(notes) <= 4000),
+  source        text check (char_length(source) <= 200),
+  calendar_event_id text check (char_length(calendar_event_id) <= 1024)
+);
+
+create index if not exists cleaning_requests_created_at_idx on public.cleaning_requests (created_at desc);
+
+-- No policies: nobody can read or write through the public API.
+alter table public.cleaning_requests enable row level security;
