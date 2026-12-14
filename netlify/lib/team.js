@@ -398,6 +398,41 @@ const manager = {
     return { staff: publicStaff(await q(db.from('team_staff').insert(row).select().single()), true) }
   },
 
+  // The manager's dashboard: who is working right now, today's jobs, this week's hours and pay, what needs a look
+  async overview(env, db) {
+    const now = new Date(), day0 = nyDayStart(now), day1 = nyDayStart(now, 1), wk0 = nyWeekStart(now), wk1 = nyWeekStart(now, 1)
+    const [people, open, week, today, photos] = await Promise.all([
+      q(db.from('team_staff').select('*')),
+      q(db.from('team_shifts').select('*').is('clock_out_at', null)),
+      q(db.from('team_shifts').select('*').gte('clock_in_at', wk0.toISOString()).lt('clock_in_at', wk1.toISOString())),
+      q(db.from('team_jobs').select('*').gte('starts_at', day0.toISOString()).lt('starts_at', day1.toISOString()).neq('status', 'cancelled')),
+      q(db.from('team_photos').select('*').order('created_at', { ascending: false }).limit(8)),
+    ])
+    const who = Object.fromEntries(people.map(p => [p.id, p]))
+    const jobIds = [...new Set([...open, ...photos].map(x => x.job_id).filter(Boolean))]
+    const jobs = jobIds.length ? await q(db.from('team_jobs').select('id,title').in('id', jobIds)) : []
+    const title = Object.fromEntries(jobs.map(j => [j.id, j.title]))
+    const urls = await signed(db, photos.map(p => p.path))
+    const byPerson = people.map(p => {
+      const minutes = week.filter(s => s.staff_id === p.id).reduce((n, s) => n + shiftMinutes(s), 0), rate = p.hourly_rate == null ? null : Number(p.hourly_rate)
+      return { name: p.name, minutes, pay: rate == null ? null : Math.round(minutes / 60 * rate * 100) / 100 }
+    }).filter(x => x.minutes > 0).sort((a, b) => b.minutes - a.minutes)
+    const real = v => v && v !== 'Added by a manager'
+    return {
+      now: now.toISOString(),
+      onClock: open.map(s => ({ name: who[s.staff_id] ? who[s.staff_id].name : '', job: s.job_id ? title[s.job_id] || '' : null, since: s.clock_in_at, minutes: shiftMinutes(s), lat: s.in_lat, lng: s.in_lng, noLoc: s.in_no_loc }))
+        .sort((a, b) => Date.parse(a.since) - Date.parse(b.since)),
+      jobs: (await jobCards(db, today)).sort(byStart),
+      week: { from: wk0.toISOString(), to: wk1.toISOString(), minutes: byPerson.reduce((n, x) => n + x.minutes, 0), pay: Math.round(byPerson.reduce((n, x) => n + (x.pay || 0), 0) * 100) / 100, byPerson },
+      flags: {
+        noLocation: week.filter(s => real(s.in_no_loc) || real(s.out_no_loc)).length,
+        edited: week.filter(s => s.edited_at).length,
+        longOpen: open.filter(s => now - Date.parse(s.clock_in_at) > 12 * 36e5).map(s => (who[s.staff_id] ? who[s.staff_id].name : '')),
+      },
+      photos: photos.map(p => ({ id: p.id, kind: p.kind, at: p.created_at, by: who[p.staff_id] ? who[p.staff_id].name : '', job: title[p.job_id] || '', job_id: p.job_id, url: urls[p.path] || null })),
+    }
+  },
+
   // Jobs between two dates (typed in Rochester time), plus the standing ones
   async 'jobs-list'(env, db, me, body) {
     const from = localToUtc(body.from) || nyDayStart(new Date(), -7), to = dayAfter(body.to) || nyDayStart(new Date(), 30)
