@@ -1,0 +1,12 @@
+{
+  "name": "NexOmes Team",
+  "short_name": "NexOmes Team",
+  "description": "Clock in, see your jobs, tick the checklist and upload photos.",
+  "start_url": "/team/",
+  "scope": "/team/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F8F7F4",
+  "theme_color": "#1A1A2E",
+  "icons": [{ "src": "/favicon.png", "sizes": "any", "type": "image/png", "purpose": "any" }]
+}

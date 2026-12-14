@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NexOmes Team</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<!-- Scripts only from this site; photos come from this site or the private storage bucket's signed links -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self'; base-uri 'none'; form-action 'self'">
+<meta name="theme-color" content="#1A1A2E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="NexOmes Team">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/team/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=DM+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--navy:#1A1A2E;--brown:#8B7355;--gold:#A8956E;--bg:#F8F7F4;--surface:#EDEBE8;--card:#fff;--muted:#5D6D7E;--line:#D5D8DC;--ok:#2E7D5B;--warn:#B4541A;--bad:#A63A3A;
+  --serif:"Cormorant Garamond",Georgia,serif;--sans:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--navy);font:400 16px/1.45 var(--sans);-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3{font-family:var(--serif);font-weight:600;margin:0;line-height:1.15;font-variant-numeric:lining-nums}
+h1{font-size:30px}h2{font-size:23px}h3{font-size:19px}
+a{color:var(--brown)}
+#app{max-width:560px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 18px calc(96px + env(safe-area-inset-bottom))}
+.brand{font:600 26px var(--serif);letter-spacing:.2px}.brand b{font-weight:700}.brand i{font-style:normal;color:var(--brown);font-weight:500}.brand small{font:500 11px var(--sans);letter-spacing:.22em;text-transform:uppercase;color:var(--muted);margin-left:8px}
+.muted{color:var(--muted)}.small{font-size:13.5px}.center{text-align:center}.row{display:flex;gap:10px;align-items:center}.grow{flex:1;min-width:0}.wrap{flex-wrap:wrap}.right{margin-left:auto}
+.stack>*+*{margin-top:12px}.gap{margin-top:22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.card.tap{display:block;width:100%;text-align:left;cursor:pointer}
+.card.tap:active{background:var(--surface)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--navy);background:var(--navy);color:#fff;font-weight:600;cursor:pointer;text-decoration:none}
+.btn.block{width:100%}.btn.ghost{background:transparent;color:var(--navy)}.btn.soft{background:var(--surface);border-color:var(--surface);color:var(--navy)}
+.btn.big{min-height:64px;font-size:19px;border-radius:16px}.btn.out{background:var(--brown);border-color:var(--brown)}.btn.sm{min-height:38px;padding:0 12px;font-size:14px;border-radius:10px}
+.btn:disabled{opacity:.55;cursor:default}
+.link{background:none;border:0;padding:6px 0;color:var(--brown);font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+label.f{display:block;font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+label.f>input,label.f>select,label.f>textarea{display:block;width:100%;margin-top:6px;min-height:48px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--navy);font-size:16px;font-weight:400}
+label.f>textarea{min-height:110px;resize:vertical}
+input:focus,select:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.chip{display:inline-block;padding:3px 9px;border-radius:99px;font-size:12px;font-weight:600;background:var(--surface);color:var(--muted);white-space:nowrap}
+.chip.ok{background:#E3F1EA;color:var(--ok)}.chip.warn{background:#F7E9DC;color:var(--warn)}.chip.bad{background:#F5E1E1;color:var(--bad)}.chip.navy{background:var(--navy);color:#fff}
+.clock{background:var(--navy);color:#fff;border:0;border-radius:20px;padding:20px}
+.clock .muted{color:#B9BCC9}.clock .t{font:600 44px var(--serif);letter-spacing:.5px;font-variant-numeric:lining-nums tabular-nums}
+.clock .btn{border-color:#fff;background:#fff;color:var(--navy)}.clock .btn.out{background:var(--gold);border-color:var(--gold);color:var(--navy)}
+.sec{margin:26px 0 10px;font:600 12px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.bar{height:6px;border-radius:9px;background:var(--surface);overflow:hidden}.bar>i{display:block;height:100%;background:var(--ok);border-radius:9px}
+.check{display:flex;gap:12px;align-items:flex-start;width:100%;padding:13px 0;border:0;border-top:1px solid var(--line);background:none;text-align:left;cursor:pointer}
+.check:first-child{border-top:0}
+.box{flex:none;width:26px;height:26px;border-radius:8px;border:2px solid var(--line);display:grid;place-items:center;font-weight:700;color:#fff;margin-top:1px}
+.check.on .box{background:var(--ok);border-color:var(--ok)}.check.on .lab{color:var(--muted);text-decoration:line-through}
+.photos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ph{position:relative;aspect-ratio:1;border-radius:12px;overflow:hidden;background:var(--surface);border:0;padding:0;cursor:pointer}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}.ph .chip{position:absolute;left:6px;bottom:6px}
+.ph.wait{display:grid;place-items:center;color:var(--muted);font-size:13px}
+.seg{display:flex;background:var(--surface);border-radius:12px;padding:4px;gap:4px}
+.seg button{flex:1;min-height:40px;border:0;border-radius:9px;background:transparent;font-weight:600;color:var(--muted);cursor:pointer}
+.seg button.on{background:#fff;color:var(--navy);box-shadow:0 1px 3px rgba(26,26,46,.12)}
+table{width:100%;border-collapse:collapse;font-size:14.5px}th{font-size:12px;text-align:left;color:var(--muted);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+th,td{padding:9px 6px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}tr:last-child td{border-bottom:0}
+#tabs{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+#tabs div{max-width:560px;margin:0 auto;display:flex}
+#tabs button{flex:1;min-height:60px;border:0;background:none;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+#tabs button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#tabs button.on{color:var(--navy)}#tabs button.on svg{stroke:var(--brown)}
+#sheet{position:fixed;inset:0;background:rgba(26,26,46,.45);z-index:10;display:flex;align-items:flex-end;justify-content:center}
+#sheet>div{background:var(--bg);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:20px 18px calc(22px + env(safe-area-inset-bottom))}
+#toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--navy);color:#fff;padding:11px 16px;border-radius:12px;font-size:14.5px;z-index:20;max-width:90vw;text-align:center}
+#toast.bad{background:var(--bad)}
+#view{position:fixed;inset:0;background:rgba(10,10,20,.94);z-index:30;display:grid;place-items:center;padding:16px}
+#view img{max-width:100%;max-height:86vh;border-radius:10px}#view .btn{position:absolute;top:calc(14px + env(safe-area-inset-top));right:14px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:no-preference){.btn,.card.tap,.seg button{transition:background .15s,opacity .15s}}
+</style>
+</head>
+<body>
+<main id="app" aria-live="polite"></main>
+<nav id="tabs" hidden aria-label="Sections"><div></div></nav>
+<div id="toast" role="status" hidden></div>
+<noscript><p style="padding:24px">NexOmes Team needs JavaScript turned on.</p></noscript>
+<script src="/team/app.js?v=1"></script>
+</body>
+</html>
