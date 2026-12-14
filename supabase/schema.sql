@@ -150,3 +150,8 @@ alter table public.team_job_staff enable row level security;
 alter table public.team_shifts    enable row level security;
 alter table public.team_checks    enable row level security;
 alter table public.team_photos    enable row level security;
+
+-- New Supabase projects no longer give the API roles data access to new tables automatically.
+-- The staff app's server uses the secret key (service_role); nothing else gets access.
+grant usage on schema public to service_role;
+grant select, insert, update, delete on public.team_staff, public.team_jobs, public.team_job_staff, public.team_shifts, public.team_checks, public.team_photos to service_role;
