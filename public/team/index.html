@@ -77,6 +77,8 @@ th,td{padding:9px 6px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:r
 #view{position:fixed;inset:0;background:rgba(10,10,20,.94);z-index:30;display:grid;place-items:center;padding:16px}
 #view img{max-width:100%;max-height:86vh;border-radius:10px}#view .btn{position:absolute;top:calc(14px + env(safe-area-inset-top));right:14px}
 [hidden]{display:none!important}
+  /* On deploy previews Netlify adds a toolbar over the tab bar; the policy above blocks its frame, so hide the empty box */
+  body>div[data-netlify-deploy-id]{display:none!important}
 @media (prefers-reduced-motion:no-preference){.btn,.card.tap,.seg button{transition:background .15s,opacity .15s}}
 </style>
 </head>
