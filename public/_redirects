@@ -12,5 +12,8 @@
 /cleaning-slots     /.netlify/functions/cleaning-slots     200
 /submit-cleaning    /.netlify/functions/submit-cleaning    200
 
+# NexOmes Team staff app (/team/): one endpoint for sign-in, clock, jobs, photos and timesheets
+/team-api           /.netlify/functions/team               200
+
 # SPA fallback for client-side routes (/admin, /admin/requests, ...)
 /*               /index.html                         200
