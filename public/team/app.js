@@ -25,7 +25,7 @@
       hello: 'Hello', clockedOut: 'You are clocked out', clockedIn: 'Clocked in', since: 'since', clockIn: 'Clock in', clockOut: 'Clock out', noJob: 'No specific job', clockInTo: 'Clock in to', whichJob: 'What are you working on?',
       locating: 'Getting your location…', noLocTitle: 'Location is not available', noLocText: 'Turn on location for this site if you can. If not, tell us why so your manager knows.', reason: 'Reason', continue: 'Continue', cancel: 'Cancel',
       outNote: 'Anything your manager should know? (optional)', jobs: 'Jobs', standing: 'Always', upcoming: 'Coming up', earlier: 'Earlier', noJobs: 'No jobs assigned to you right now.',
-      directions: 'Directions', notes: 'Notes', people: 'People', checklist: 'Checklist', photos: 'Photos', before: 'Before', after: 'After', issue: 'Issue', addPhoto: 'Add photo', uploading: 'Uploading…', noPhotos: 'No photos yet.',
+      directions: 'Directions', notes: 'Notes', people: 'People', checklist: 'Checklist', photos: 'Photos', before: 'Before', after: 'After', issue: 'Issue', issues: 'Issues', addPhoto: 'Add photo', uploading: 'Uploading…', noPhotos: 'No photos yet.',
       markDone: 'Mark job done', reopen: 'Reopen job', back: 'Back', here: 'You are clocked in on this job', close: 'Close', deletePhoto: 'Delete photo',
       thisWeek: 'This week', lastWeek: 'Last week', total: 'Total', noHours: 'No hours in this week.', now: 'now', edited: 'edited', general: 'General',
       staff: 'People', timesheets: 'Timesheets', addPerson: 'Add person', editPerson: 'Edit person', name: 'Name', teamL: 'Team', role: 'Role', roleStaff: 'Staff', roleManager: 'Manager', rate: 'Hourly rate ($)', language: 'Language',
@@ -51,7 +51,7 @@
       hello: 'Hola', clockedOut: 'No ha marcado entrada', clockedIn: 'Entrada marcada', since: 'desde', clockIn: 'Marcar entrada', clockOut: 'Marcar salida', noJob: 'Ningún trabajo en particular', clockInTo: 'Marcar entrada en', whichJob: '¿En qué va a trabajar?',
       locating: 'Buscando su ubicación…', noLocTitle: 'La ubicación no está disponible', noLocText: 'Active la ubicación para este sitio si puede. Si no, díganos por qué para que su gerente lo sepa.', reason: 'Motivo', continue: 'Continuar', cancel: 'Cancelar',
       outNote: '¿Algo que su gerente deba saber? (opcional)', jobs: 'Trabajos', standing: 'Siempre', upcoming: 'Próximos', earlier: 'Anteriores', noJobs: 'No tiene trabajos asignados en este momento.',
-      directions: 'Cómo llegar', notes: 'Notas', people: 'Personas', checklist: 'Lista de verificación', photos: 'Fotos', before: 'Antes', after: 'Después', issue: 'Problema', addPhoto: 'Agregar foto', uploading: 'Subiendo…', noPhotos: 'Aún no hay fotos.',
+      directions: 'Cómo llegar', notes: 'Notas', people: 'Personas', checklist: 'Lista de verificación', photos: 'Fotos', before: 'Antes', after: 'Después', issue: 'Problema', issues: 'Problemas', addPhoto: 'Agregar foto', uploading: 'Subiendo…', noPhotos: 'Aún no hay fotos.',
       markDone: 'Marcar trabajo terminado', reopen: 'Reabrir trabajo', back: 'Atrás', here: 'Tiene la entrada marcada en este trabajo', close: 'Cerrar', deletePhoto: 'Borrar foto',
       thisWeek: 'Esta semana', lastWeek: 'Semana pasada', total: 'Total', noHours: 'No hay horas en esta semana.', now: 'ahora', edited: 'editado', general: 'General',
       staff: 'Personas', timesheets: 'Horas del equipo', addPerson: 'Agregar persona', editPerson: 'Editar persona', name: 'Nombre', teamL: 'Equipo', role: 'Rol', roleStaff: 'Personal', roleManager: 'Gerente', rate: 'Pago por hora ($)', language: 'Idioma',
@@ -345,12 +345,16 @@
       } }, h('span', { class: 'box', 'aria-hidden': 'true' }, '✓'), h('span', { class: 'grow' }, h('div', { class: 'lab' }, itemText(i)), who))
       return row
     }))
-    const grid = h('div', { class: 'photos' }, job.photos.map(p => photoTile(p, again)))
-    const none = h('p', { class: 'muted small' }, t('noPhotos')); none.hidden = job.photos.length > 0
-    const adders = h('div', { class: 'row wrap' }, ['before', 'after', 'issue'].map(kind => {
-      const input = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true, 'data-kind': kind, onchange: () => { const f = input.files[0]; input.value = ''; if (f) addPhoto(job.id, kind, f, grid, none, again) } })
-      return [input, h('button', { class: 'btn soft sm', type: 'button', onclick: () => input.click() }, `+ ${t(kind)}`)]
-    }))
+    // Before, After and Issues each get their own box, so nobody has to read a small label to tell them apart
+    const photoGroup = kind => {
+      const mine = job.photos.filter(p => p.kind === kind)
+      const count = h('span', { class: 'chip ' + PHOTO_TONE[kind] }, mine.length)
+      const grid = h('div', { class: 'photos', 'data-photos': kind }, mine.map(p => photoTile(p, again)))
+      const none = h('p', { class: 'muted small' }, t('noPhotos')); none.hidden = mine.length > 0
+      const input = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true, 'data-kind': kind, onchange: () => { const f = input.files[0]; input.value = ''; if (f) addPhoto(job.id, kind, f, grid, none, again, count) } })
+      return h('div', { class: 'card pgroup ' + kind }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, t(kind === 'issue' ? 'issues' : kind)), count, input, h('button', { class: 'btn soft sm', type: 'button', onclick: () => input.click() }, '+ ' + t('addPhoto'))),
+        h('div', { style: 'margin-top:12px' }, none, grid))
+    }
     const inBtn = h('button', { class: 'btn block', type: 'button', onclick: () => clockIn(inBtn, job.id, again) }, `${t('clockInTo')} ${job.title}`)
     const outBtn = h('button', { class: 'btn block out', type: 'button', onclick: () => clockOut(outBtn, again) }, t('clockOut'))
     const setStatus = status => e => busy(e.currentTarget, async () => { await api('job-status', { id: job.id, status }); again() })
@@ -362,15 +366,15 @@
       job.notes ? [sec(t('notes')), h('div', { class: 'card', style: 'white-space:pre-wrap' }, job.notes)] : null,
       job.staff.length ? [sec(t('people')), h('div', null, job.staff.map(s => s.name).join(', '))] : null,
       total ? [sec(t('checklist')), h('div', { class: 'row', style: 'margin-bottom:10px' }, h('div', { class: 'bar grow' }, prog), count), list] : null,
-      sec(t('photos')), adders, h('div', { style: 'margin-top:12px' }, none, grid),
+      sec(t('photos')), h('div', { class: 'pcols' }, photoGroup('before'), photoGroup('after')), h('div', { style: 'margin-top:12px' }, photoGroup('issue')),
       h('div', { class: 'stack gap' },
         job.status === 'in_progress' || job.status === 'scheduled' ? h('button', { class: 'btn ghost block', type: 'button', onclick: setStatus('done') }, t('markDone')) : null,
         job.status === 'done' ? h('button', { class: 'btn ghost block', type: 'button', onclick: setStatus('in_progress') }, t('reopen')) : null,
         S.me.role === 'manager' ? h('button', { class: 'btn soft block', type: 'button', onclick: () => jobForm(job, again) }, t('editJob')) : null))
   }
+  const PHOTO_TONE = { before: 'navy', after: 'ok', issue: 'bad' }
   function photoTile(p, again) {
-    const kindClass = { before: '', after: 'ok', issue: 'bad' }[p.kind]
-    return h('button', { class: 'ph', type: 'button', 'aria-label': `${t(p.kind)} · ${p.by}`, onclick: () => viewPhoto(p, again) }, p.url ? h('img', { src: p.url, alt: '', loading: 'lazy' }) : null, h('span', { class: 'chip ' + kindClass }, t(p.kind)))
+    return h('button', { class: 'ph', type: 'button', 'aria-label': `${t(p.kind)} · ${p.by} · ${fTime(p.at)}`, onclick: () => viewPhoto(p, again) }, p.url ? h('img', { src: p.url, alt: '', loading: 'lazy' }) : null, h('span', { class: 'chip' }, fTime(p.at)))
   }
   function viewPhoto(p, again) {
     const box = h('div', { id: 'view', onclick: e => { if (e.target === box) box.remove() } }, h('img', { src: p.url, alt: `${t(p.kind)} · ${p.by} · ${fDay(p.at)} ${fTime(p.at)}` }),
@@ -390,12 +394,13 @@
     c.getContext('2d').drawImage(src, 0, 0, c.width, c.height)
     return c.toDataURL('image/jpeg', 0.82)
   }
-  async function addPhoto(jobId, kind, file, grid, none, again) {
+  async function addPhoto(jobId, kind, file, grid, none, again, count) {
     const wait = h('div', { class: 'ph wait' }, t('uploading')); grid.append(wait); none.hidden = true
     try {
       const [image, at] = await Promise.all([shrink(file), locate()])
       const r = await api('photo', { jobId, kind, image, ...(at || {}) })
       wait.replaceWith(photoTile(r.photo, again))
+      count.textContent = grid.querySelectorAll('.ph:not(.wait)').length
     } catch (e) { wait.remove(); none.hidden = grid.children.length > 0; oops(e && e.code ? e : { code: 'bad_photo' }) }
   }
 
@@ -454,7 +459,7 @@
           flags.length ? h('div', { class: 'card', style: 'padding:4px 16px' }, flags.map(f => h('button', { class: 'row line asbtn', type: 'button', onclick: toTime }, h('span', { class: 'dot warn', 'aria-hidden': 'true' }), h('span', { class: 'grow' }, f), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›'))))
             : h('p', { class: 'muted' }, t('noFlags')),
           r.photos.length ? [sec(t('recentPhotos')), h('div', { class: 'photos four' }, r.photos.map(p => h('button', { class: 'ph', type: 'button', 'aria-label': `${p.job} · ${t(p.kind)} · ${p.by}`, title: `${p.job} · ${p.by} · ${fDay(p.at)} ${fTime(p.at)}`, onclick: () => viewJob(p.job_id) },
-            p.url ? h('img', { src: p.url, alt: '', loading: 'lazy' }) : null, h('span', { class: 'chip ' + ({ before: '', after: 'ok', issue: 'bad' }[p.kind]) }, t(p.kind)))))] : null)))
+            p.url ? h('img', { src: p.url, alt: '', loading: 'lazy' }) : null, h('span', { class: 'chip ' + PHOTO_TONE[p.kind] }, t(p.kind)))))] : null)))
     if (quiet) window.scrollTo(0, y)
     // Keeps itself current while it is on screen
     clearInterval(S.tick); S.tick = setInterval(() => { if (!document.hidden) viewOverview(true) }, 60000)
