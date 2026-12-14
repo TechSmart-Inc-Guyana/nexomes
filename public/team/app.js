@@ -18,7 +18,10 @@
       setupTitle: 'Set up NexOmes Team', setupText: 'No one has been added yet. Sign in once with the website admin login to create the first manager.', adminUser: 'Website admin user ID', adminPass: 'Website admin password',
       yourName: 'Your name', newPin: 'Choose a PIN', pinAgain: 'PIN again', create: 'Create my login', pinMismatch: 'The two PINs do not match.',
       noticeTitle: 'Before you start', noticeText: 'This app records your location at three moments: when you clock in, when you clock out, and when you upload a photo. It does not follow you in between. Your hours and photos are kept by NexOmes for payroll and job records.', understand: 'I understand',
-      today: 'Today', hours: 'Hours', manage: 'Manage', account: 'Account',
+      today: 'Today', hours: 'Hours', manage: 'Manage', account: 'Account', overview: 'Dashboard',
+      onClock: 'On the clock now', nobodyOn: 'Nobody is clocked in right now.', jobsToday: 'Jobs today', hoursWeek: 'Hours this week', payWeek: 'Payroll this week', payNote: 'hours × rate, before taxes', doneOf: '{a} of {b} done', noJobsToday: 'No jobs scheduled today.',
+      byPerson: 'This week by person', noWeek: 'No hours yet this week.', needsLook: 'Needs a look', noFlags: 'Nothing needs attention.', fNoLoc: '{n} punch(es) without a location this week', fEdited: '{n} punch(es) corrected by a manager this week', fLong: '{name} has been clocked in for over 12 hours',
+      recentPhotos: 'Latest photos', seeAll: 'See all', working: 'working', updated: 'Updated',
       hello: 'Hello', clockedOut: 'You are clocked out', clockedIn: 'Clocked in', since: 'since', clockIn: 'Clock in', clockOut: 'Clock out', noJob: 'No specific job', clockInTo: 'Clock in to', whichJob: 'What are you working on?',
       locating: 'Getting your location…', noLocTitle: 'Location is not available', noLocText: 'Turn on location for this site if you can. If not, tell us why so your manager knows.', reason: 'Reason', continue: 'Continue', cancel: 'Cancel',
       outNote: 'Anything your manager should know? (optional)', jobs: 'Jobs', standing: 'Always', upcoming: 'Coming up', earlier: 'Earlier', noJobs: 'No jobs assigned to you right now.',
@@ -41,7 +44,10 @@
       setupTitle: 'Configurar NexOmes Team', setupText: 'Aún no se ha agregado a nadie. Entre una vez con el acceso de administrador del sitio web para crear el primer gerente.', adminUser: 'Usuario administrador del sitio', adminPass: 'Contraseña de administrador del sitio',
       yourName: 'Su nombre', newPin: 'Elija un PIN', pinAgain: 'PIN otra vez', create: 'Crear mi acceso', pinMismatch: 'Los dos PIN no coinciden.',
       noticeTitle: 'Antes de empezar', noticeText: 'Esta aplicación registra su ubicación en tres momentos: cuando marca entrada, cuando marca salida y cuando sube una foto. No le sigue entre esos momentos. NexOmes guarda sus horas y fotos para la nómina y el registro de trabajos.', understand: 'Entiendo',
-      today: 'Hoy', hours: 'Horas', manage: 'Gestión', account: 'Cuenta',
+      today: 'Hoy', hours: 'Horas', manage: 'Gestión', account: 'Cuenta', overview: 'Panel',
+      onClock: 'Trabajando ahora', nobodyOn: 'Nadie tiene la entrada marcada en este momento.', jobsToday: 'Trabajos de hoy', hoursWeek: 'Horas esta semana', payWeek: 'Nómina esta semana', payNote: 'horas × pago, antes de impuestos', doneOf: '{a} de {b} terminados', noJobsToday: 'No hay trabajos programados hoy.',
+      byPerson: 'Esta semana por persona', noWeek: 'Aún no hay horas esta semana.', needsLook: 'Para revisar', noFlags: 'Nada que revisar.', fNoLoc: '{n} marca(s) sin ubicación esta semana', fEdited: '{n} marca(s) corregidas por un gerente esta semana', fLong: '{name} lleva más de 12 horas con la entrada marcada',
+      recentPhotos: 'Últimas fotos', seeAll: 'Ver todo', working: 'trabajando', updated: 'Actualizado',
       hello: 'Hola', clockedOut: 'No ha marcado entrada', clockedIn: 'Entrada marcada', since: 'desde', clockIn: 'Marcar entrada', clockOut: 'Marcar salida', noJob: 'Ningún trabajo en particular', clockInTo: 'Marcar entrada en', whichJob: '¿En qué va a trabajar?',
       locating: 'Buscando su ubicación…', noLocTitle: 'La ubicación no está disponible', noLocText: 'Active la ubicación para este sitio si puede. Si no, díganos por qué para que su gerente lo sepa.', reason: 'Motivo', continue: 'Continuar', cancel: 'Cancelar',
       outNote: '¿Algo que su gerente deba saber? (opcional)', jobs: 'Trabajos', standing: 'Siempre', upcoming: 'Próximos', earlier: 'Anteriores', noJobs: 'No tiene trabajos asignados en este momento.',
@@ -99,6 +105,10 @@
   }
   const $app = document.getElementById('app'), $tabs = document.getElementById('tabs'), $toast = document.getElementById('toast')
   const show = (...kids) => { $app.replaceChildren(...kids.flat(Infinity).filter(k => k != null && k !== false)); window.scrollTo(0, 0) }
+  // On a big screen: 'wide' screens use the whole page, the rest stay a comfortable reading width
+  const wide = on => { $app.dataset.w = on ? 'wide' : '' }
+  const bigScreen = () => window.matchMedia('(min-width: 1000px)').matches
+  const signedIn = on => { document.body.classList.toggle('in', on); $tabs.hidden = !on }
   const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter(k => k != null && k !== false))
   const brand = () => h('div', { class: 'brand' }, h('b', null, 'Nex'), h('i', null, 'Omes'), h('small', null, t('team')))
   const field = (label, input) => h('label', { class: 'f' }, label, input)
@@ -159,7 +169,7 @@
   }
   function signOut(expired) {
     S.token = null; S.me = null; S.shift = null; S.jobs = []; S.staff = null
-    store.set('nxteam.token', null); closeSheet(); $tabs.hidden = true
+    store.set('nxteam.token', null); closeSheet(); clearInterval(S.tick); signedIn(false)
     viewLogin()
     if (expired) toast(t('e_signed_out'), true)
   }
@@ -198,7 +208,7 @@
   const pinInput = (auto) => h('input', { type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 6, autocomplete: auto || 'current-password', placeholder: t('pinHint') })
 
   function viewLogin() {
-    $tabs.hidden = true
+    signedIn(false); wide(false)
     const phone = h('input', { type: 'tel', inputmode: 'tel', autocomplete: 'username', placeholder: '(585) 555-0100' }), pin = pinInput()
     const go = h('button', { class: 'btn block', type: 'submit' }, t('signIn'))
     show(h('div', { class: 'stack', style: 'padding-top:10vh' }, brand(), h('h1', { style: 'margin-top:26px' }, t('signIn')), h('p', { class: 'muted' }, t('signInHelp')),
@@ -207,6 +217,7 @@
   }
 
   function viewSetup() {
+    signedIn(false); wide(false)
     const user = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none' }), pass = h('input', { type: 'password', autocomplete: 'off' })
     const name = h('input', { type: 'text', autocomplete: 'name' }), phone = h('input', { type: 'tel', inputmode: 'tel', autocomplete: 'tel' }), pin = pinInput('new-password'), pin2 = pinInput('new-password')
     const go = h('button', { class: 'btn block', type: 'submit' }, t('create'))
@@ -226,7 +237,7 @@
   }
 
   function viewNotice() {
-    $tabs.hidden = true
+    signedIn(false); wide(false)
     const go = h('button', { class: 'btn block', type: 'button', onclick: () => busy(go, async () => { await api('ack-notice'); S.notice = true; start() }) }, t('understand'))
     show(h('div', { class: 'stack', style: 'padding-top:8vh' }, brand(), h('h1', { style: 'margin-top:22px' }, t('noticeTitle')), h('p', null, t('noticeText')), go))
   }
@@ -235,26 +246,29 @@
   const ICON = {
     today: 'M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z', hours: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
     manage: 'M4 6h16M4 12h16M4 18h10', account: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20a8 8 0 0 1 16 0',
+    overview: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z',
   }
   function drawTabs() {
-    const names = ['today', 'hours', ...(S.me.role === 'manager' ? ['manage'] : []), 'account']
+    const names = S.me.role === 'manager' ? ['overview', 'today', 'hours', 'manage', 'account'] : ['today', 'hours', 'account']
     const svg = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); s.append(p); return s }
-    $tabs.firstElementChild.replaceChildren(...names.map(n => h('button', { type: 'button', class: S.tab === n ? 'on' : '', 'aria-current': S.tab === n ? 'page' : null, onclick: () => go(n) }, svg(ICON[n]), t(n))))
-    $tabs.hidden = false
+    $tabs.querySelector('div').replaceChildren(...names.map(n => h('button', { type: 'button', class: S.tab === n ? 'on' : '', 'aria-current': S.tab === n ? 'page' : null, onclick: () => go(n) }, svg(ICON[n]), t(n))))
+    signedIn(true)
   }
-  function go(tab) { S.tab = tab; closeSheet(); drawTabs(); ({ today: viewToday, hours: viewHours, manage: viewManage, account: viewAccount })[tab]() }
-  function start() { setLang(S.lang); go('today') }
+  function go(tab) { S.tab = tab; closeSheet(); clearInterval(S.tick); drawTabs(); ({ overview: viewOverview, today: viewToday, hours: viewHours, manage: viewManage, account: viewAccount })[tab]() }
+  // A manager at a desk lands on the dashboard; everyone else, and managers on a phone, land on Today
+  function start() { setLang(S.lang); go(S.me.role === 'manager' && bigScreen() ? 'overview' : 'today') }
 
   // ---------- today ----------
   async function viewToday() {
     try { const r = await api('today'); S.jobs = r.jobs; S.shift = r.shift } catch (e) { if (e.code !== 'signed_out') oops(e); if (!S.me) return }
     if (S.tab !== 'today') return
+    wide(true)
     const today = dayKey(new Date().toISOString())
     const standing = S.jobs.filter(j => !j.starts_at), dated = S.jobs.filter(j => j.starts_at)
     const groups = [[t('today'), dated.filter(j => dayKey(j.starts_at) === today)], [t('upcoming'), dated.filter(j => dayKey(j.starts_at) > today)], [t('standing'), standing], [t('earlier'), dated.filter(j => dayKey(j.starts_at) < today)]]
     show(h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'muted small' }, fmt(new Date().toISOString(), { weekday: 'long', month: 'long', day: 'numeric' })), h('h1', null, `${t('hello')}, ${S.me.name.split(' ')[0]}`))),
-      h('div', { style: 'margin-top:16px' }, clockCard()),
-      S.jobs.length ? groups.filter(g => g[1].length).map(g => [sec(g[0]), h('div', { class: 'stack' }, g[1].map(jobCard))]) : h('p', { class: 'muted gap' }, t('noJobs')))
+      h('div', { class: 'clockwrap', style: 'margin-top:16px' }, clockCard()),
+      S.jobs.length ? groups.filter(g => g[1].length).map(g => [sec(g[0]), h('div', { class: 'grid cards' }, g[1].map(jobCard))]) : h('p', { class: 'muted gap' }, t('noJobs')))
     clearInterval(S.tick); S.tick = setInterval(tickClock, 1000); tickClock()
   }
   function tickClock() {
@@ -317,6 +331,7 @@
     clearInterval(S.tick)
     let job
     try { job = (await api('job', { id })).job } catch (e) { return oops(e) }
+    wide(false)
     const again = () => viewJob(id)
     const here = S.shift && S.shift.job_id === job.id
     const total = job.checklist.length, done = job.checklist.filter(i => i.done).length
@@ -390,6 +405,7 @@
     let r
     try { r = await api('hours', { week }) } catch (e) { return oops(e) }
     if (S.tab !== 'hours') return
+    wide(false)
     const seg = h('div', { class: 'seg' }, [[0, t('thisWeek')], [-1, t('lastWeek')]].map(([w, label]) => h('button', { type: 'button', class: w === week ? 'on' : '', onclick: () => viewHours(w) }, label)))
     show(h('h1', null, t('hours')), h('div', { style: 'margin-top:14px' }, seg),
       h('div', { class: 'card', style: 'margin-top:14px' }, h('div', { class: 'muted small' }, `${fDay(r.from)} – ${fDay(new Date(Date.parse(r.to) - 3600e3).toISOString())}`), h('div', { style: 'font:600 40px var(--serif);font-variant-numeric:lining-nums' }, fDur(r.minutes)), h('div', { class: 'muted small' }, `${hrs(r.minutes)} ${t('hrs').toLowerCase()}`)),
@@ -398,13 +414,60 @@
         s.edited ? h('span', { class: 'chip' }, t('edited')) : null, h('strong', null, fDur(s.minutes))))) : h('p', { class: 'muted gap' }, t('noHours')))
   }
 
+  // ---------- dashboard (managers) ----------
+  async function viewOverview(quiet) {
+    let r
+    try { r = await api('overview') } catch (e) { if (!quiet && e.code !== 'signed_out') oops(e); return }
+    if (S.tab !== 'overview' || document.getElementById('sheet')) return
+    wide(true)
+    const doneJobs = r.jobs.filter(j => j.status === 'done').length
+    const tile = (k, v, sub, tone) => h('div', { class: 'card tile' + (tone ? ' ' + tone : '') }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, v), h('div', { class: 'muted small' }, sub || '\u00a0'))
+    const plural = (k, n) => t(k).replace('{n}', n).replace(/\((e?s)\)/g, (m, end) => (n === 1 ? '' : end))
+    const flags = [
+      ...r.flags.longOpen.map(name => t('fLong').replace('{name}', name)),
+      r.flags.noLocation ? plural('fNoLoc', r.flags.noLocation) : null,
+      r.flags.edited ? plural('fEdited', r.flags.edited) : null,
+    ].filter(Boolean)
+    const toTime = () => { manageTab = 'time'; go('manage') }
+    const y = window.scrollY
+    show(h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'muted small' }, fmt(r.now, { weekday: 'long', month: 'long', day: 'numeric' })), h('h1', null, t('overview'))), h('span', { class: 'muted small' }, `${t('updated')} ${fTime(r.now)}`)),
+      h('div', { class: 'tiles', style: 'margin-top:18px' },
+        tile(t('onClock'), r.onClock.length, r.onClock.length ? r.onClock.map(x => x.name.split(' ')[0]).slice(0, 4).join(', ') : null, r.onClock.length ? 'live' : ''),
+        tile(t('jobsToday'), r.jobs.length, r.jobs.length ? t('doneOf').replace('{a}', doneJobs).replace('{b}', r.jobs.length) : null),
+        tile(t('hoursWeek'), hrs(r.week.minutes), `${fDay(r.week.from)} – ${fDay(new Date(Date.parse(r.week.to) - 3600e3).toISOString())}`),
+        tile(t('payWeek'), money(r.week.pay), t('payNote'))),
+      h('div', { class: 'cols' },
+        h('div', null,
+          sec(t('onClock')),
+          r.onClock.length ? h('div', { class: 'card', style: 'padding:4px 16px' }, r.onClock.map(x => h('div', { class: 'row line' },
+            h('span', { class: 'dot', 'aria-hidden': 'true' }), h('div', { class: 'grow' }, h('strong', null, x.name), h('div', { class: 'muted small' }, `${x.job || t('general')} · ${t('since')} ${fTime(x.since)}`)),
+            x.lat != null ? h('a', { class: 'small', href: mapLink(x.lat, x.lng), target: '_blank', rel: 'noopener' }, t('map')) : h('span', { class: 'chip warn', title: x.noLoc || '' }, t('noGps')), h('strong', null, fDur(x.minutes)))))
+            : h('p', { class: 'muted' }, t('nobodyOn')),
+          sec(t('jobsToday')),
+          r.jobs.length ? h('div', { class: 'grid' }, r.jobs.map(jobCard)) : h('p', { class: 'muted' }, t('noJobsToday'))),
+        h('div', null,
+          h('div', { class: 'row' }, h('div', { class: 'grow' }, sec(t('byPerson'))), h('button', { class: 'link small', type: 'button', onclick: toTime }, t('seeAll'))),
+          r.week.byPerson.length ? h('div', { class: 'card', style: 'padding:6px 12px' }, h('table', null, h('thead', null, h('tr', null, h('th', null, t('person')), h('th', { class: 'n' }, t('hrs')), h('th', { class: 'n' }, t('pay')))),
+            h('tbody', null, r.week.byPerson.map(x => h('tr', null, h('td', null, x.name), h('td', { class: 'n' }, hrs(x.minutes)), h('td', { class: 'n' }, x.pay == null ? '–' : money(x.pay)))))))
+            : h('p', { class: 'muted' }, t('noWeek')),
+          sec(t('needsLook')),
+          flags.length ? h('div', { class: 'card', style: 'padding:4px 16px' }, flags.map(f => h('button', { class: 'row line asbtn', type: 'button', onclick: toTime }, h('span', { class: 'dot warn', 'aria-hidden': 'true' }), h('span', { class: 'grow' }, f), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›'))))
+            : h('p', { class: 'muted' }, t('noFlags')),
+          r.photos.length ? [sec(t('recentPhotos')), h('div', { class: 'photos four' }, r.photos.map(p => h('button', { class: 'ph', type: 'button', 'aria-label': `${p.job} · ${t(p.kind)} · ${p.by}`, title: `${p.job} · ${p.by} · ${fDay(p.at)} ${fTime(p.at)}`, onclick: () => viewJob(p.job_id) },
+            p.url ? h('img', { src: p.url, alt: '', loading: 'lazy' }) : null, h('span', { class: 'chip ' + ({ before: '', after: 'ok', issue: 'bad' }[p.kind]) }, t(p.kind)))))] : null)))
+    if (quiet) window.scrollTo(0, y)
+    // Keeps itself current while it is on screen
+    clearInterval(S.tick); S.tick = setInterval(() => { if (!document.hidden) viewOverview(true) }, 60000)
+  }
+
   // ---------- manage ----------
   let manageTab = 'people'
   function viewManage() {
     clearInterval(S.tick)
     const seg = h('div', { class: 'seg' }, [['people', t('staff')], ['jobs', t('jobs')], ['time', t('timesheets')]].map(([k, label]) => h('button', { type: 'button', class: k === manageTab ? 'on' : '', onclick: () => { manageTab = k; viewManage() } }, label)))
     const body = h('div', { style: 'margin-top:16px' })
-    show(h('h1', null, t('manage')), h('div', { style: 'margin-top:14px' }, seg), body)
+    wide(true)
+    show(h('h1', null, t('manage')), h('div', { class: 'segwrap', style: 'margin-top:14px' }, seg), body)
     ;({ people: managePeople, jobs: manageJobs, time: manageTime })[manageTab](body)
   }
   const stillOn = (body) => S.tab === 'manage' && body.isConnected
@@ -414,8 +477,8 @@
     try { r = await api('staff-list') } catch (e) { return oops(e) }
     S.staff = r.staff
     if (!stillOn(body)) return
-    put(body, h('button', { class: 'btn block', type: 'button', onclick: () => personForm(null) }, '+ ' + t('addPerson')),
-      h('div', { class: 'stack', style: 'margin-top:14px' }, r.staff.map(p => h('button', { class: 'card tap', type: 'button', onclick: () => personForm(p) },
+    put(body, h('div', { class: 'actions' }, h('button', { class: 'btn block', type: 'button', onclick: () => personForm(null) }, '+ ' + t('addPerson'))),
+      h('div', { class: 'grid cards', style: 'margin-top:14px' }, r.staff.map(p => h('button', { class: 'card tap', type: 'button', onclick: () => personForm(p) },
         h('div', { class: 'row' }, h('div', { class: 'grow' }, h('h3', null, p.name), h('div', { class: 'muted small' }, `${fPhone(p.phone)} · ${t('k_' + p.team)}${p.hourly_rate != null ? ' · ' + money(p.hourly_rate) + '/h' : ''}`)),
           p.role === 'manager' ? h('span', { class: 'chip navy' }, t('roleManager')) : null, !p.active ? h('span', { class: 'chip bad' }, t('inactive')) : null, p.locked ? h('span', { class: 'chip warn' }, t('locked')) : null)))))
   }
@@ -439,7 +502,7 @@
     let r
     try { r = await api('jobs-list') } catch (e) { return oops(e) }
     if (!stillOn(body)) return
-    put(body, h('button', { class: 'btn block', type: 'button', onclick: () => jobForm(null, viewManage) }, '+ ' + t('addJob')), h('div', { class: 'stack', style: 'margin-top:14px' }, r.jobs.map(jobCard)))
+    put(body, h('div', { class: 'actions' }, h('button', { class: 'btn block', type: 'button', onclick: () => jobForm(null, viewManage) }, '+ ' + t('addJob'))), h('div', { class: 'grid cards', style: 'margin-top:14px' }, r.jobs.map(jobCard)))
   }
   async function jobForm(job, then) {
     if (!S.staff) { try { S.staff = (await api('staff-list')).staff } catch (e) { return oops(e) } }
@@ -484,14 +547,14 @@
         r.shifts.length ? [h('div', { class: 'card', style: 'padding:6px 12px;overflow-x:auto' }, h('table', null, h('thead', null, h('tr', null, h('th', null, t('person')), h('th', { class: 'n' }, t('hrs')), h('th', { class: 'n' }, t('pay')))),
           h('tbody', null, r.totals.map(x => h('tr', null, h('td', null, x.name), h('td', { class: 'n' }, hrs(x.minutes)), h('td', { class: 'n' }, x.pay == null ? '–' : money(x.pay)))), h('tr', null, h('td', null, h('strong', null, t('total'))), h('td', { class: 'n' }, h('strong', null, hrs(r.totals.reduce((n, x) => n + x.minutes, 0)))), h('td', { class: 'n' }, h('strong', null, money(total))))))),
         h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn soft sm', type: 'button', onclick: () => exportCsv(r) }, t('exportCsv')), h('button', { class: 'btn soft sm', type: 'button', onclick: () => punchForm(null, load) }, '+ ' + t('addPunch'))),
-        sec(t('punches')), h('div', { class: 'stack' }, r.shifts.map(s => h('button', { class: 'card tap', type: 'button', onclick: e => { if (e.target.tagName !== 'A') punchForm(s, load) } },
+        sec(t('punches')), h('div', { class: 'grid cards' }, r.shifts.map(s => h('button', { class: 'card tap', type: 'button', onclick: e => { if (e.target.tagName !== 'A') punchForm(s, load) } },
           h('div', { class: 'row' }, h('div', { class: 'grow' }, h('strong', null, s.name), h('div', { class: 'muted small' }, `${fDay(s.in)} · ${fTime(s.in)} – ${s.out ? fTime(s.out) : t('now')} · ${s.job || t('general')}`)), h('strong', null, fDur(s.minutes))),
           h('div', { class: 'small', style: 'margin-top:6px' }, `${t('in')}: `, where(s.in_lat, s.in_lng, s.in_no_loc), s.in_no_loc ? ` (${s.in_no_loc})` : '', ` · ${t('out')}: `, s.out ? where(s.out_lat, s.out_lng, s.out_no_loc) : '–', s.out_no_loc ? ` (${s.out_no_loc})` : ''),
           s.note ? h('div', { class: 'small muted', style: 'margin-top:4px' }, s.note) : null,
           s.edited ? h('div', { class: 'small', style: 'margin-top:6px' }, h('span', { class: 'chip' }, t('edited')), ` ${s.edited_by || ''}: ${s.edit_reason || ''}`) : null)))]
           : [h('p', { class: 'muted' }, t('noPunches')), h('button', { class: 'btn soft sm', type: 'button', onclick: () => punchForm(null, load) }, '+ ' + t('addPunch'))])
     }
-    put(body, h('div', { class: 'row' }, h('div', { class: 'grow' }, field(t('from'), from)), h('div', { class: 'grow' }, field(t('to'), to))), h('button', { class: 'btn soft block', style: 'margin-top:10px', type: 'button', onclick: load }, t('show')), out)
+    put(body, h('div', { class: 'range' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, field(t('from'), from)), h('div', { class: 'grow' }, field(t('to'), to))), h('button', { class: 'btn soft block', style: 'margin-top:10px', type: 'button', onclick: load }, t('show'))), out)
     load()
   }
   async function punchForm(s, then) {
@@ -520,7 +583,7 @@
 
   // ---------- account ----------
   function viewAccount() {
-    clearInterval(S.tick)
+    clearInterval(S.tick); wide(false)
     const oldPin = pinInput(), newPin = pinInput('new-password'), save = h('button', { class: 'btn soft block', type: 'submit' }, t('changePin'))
     show(h('h1', null, t('account')), h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', null, S.me.name), h('div', { class: 'muted small' }, `${fPhone(S.me.phone)} · ${t('k_' + S.me.team)}`)),
       sec(t('language')), h('div', { class: 'seg' }, [['en', 'English'], ['es', 'Español']].map(([l, label]) => h('button', { type: 'button', class: S.lang === l ? 'on' : '', onclick: () => { chooseLang(l); api('lang', { lang: l }).catch(() => {}); go('account') } }, label))),
@@ -529,7 +592,11 @@
   }
 
   // ---------- start ----------
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.me && S.notice && S.tab === 'today' && !document.getElementById('sheet') && document.getElementById('timer') !== null) viewToday() })
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !S.me || !S.notice || document.getElementById('sheet')) return
+    if (S.tab === 'today' && document.getElementById('timer') !== null) viewToday()
+    if (S.tab === 'overview' && document.querySelector('.tiles')) viewOverview(true)
+  })
   async function boot() {
     setLang(S.lang)
     try {

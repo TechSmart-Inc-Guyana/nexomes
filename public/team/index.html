@@ -76,6 +76,35 @@ th,td{padding:9px 6px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:r
 #toast.bad{background:var(--bad)}
 #view{position:fixed;inset:0;background:rgba(10,10,20,.94);z-index:30;display:grid;place-items:center;padding:16px}
 #view img{max-width:100%;max-height:86vh;border-radius:10px}#view .btn{position:absolute;top:calc(14px + env(safe-area-inset-top));right:14px}
+.grid{display:grid;gap:12px}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.tile .k{font-size:11.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.tile .v{font:600 38px/1.1 var(--serif);font-variant-numeric:lining-nums;margin:6px 0 2px}
+.tile.live{background:var(--navy);border-color:var(--navy);color:#fff}.tile.live .k,.tile.live .muted{color:#B9BCC9}
+.cols{display:grid;gap:0 28px}
+.line{padding:13px 0;border-top:1px solid var(--line)}.line:first-child{border-top:0}
+.asbtn{width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;cursor:pointer}
+.dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--ok)}.dot.warn{background:var(--warn)}
+#tabs .brand{display:none;margin:0}
+/* A desk-sized screen: the tab bar becomes a side menu and wide screens use the room */
+@media (min-width:1000px){
+  body.in #app{max-width:760px;margin:0 0 0 248px;padding:38px 44px 60px}
+  body.in #app[data-w=wide]{max-width:1180px}
+  body.in #tabs{top:0;right:auto;width:248px;border-top:0;border-right:1px solid var(--line);padding:28px 14px}
+  body.in #tabs .brand{display:block;padding:0 12px 26px}
+  body.in #tabs div{flex-direction:column;gap:4px;max-width:none;margin:0}
+  body.in #tabs button{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;min-height:46px;padding:0 12px;border-radius:10px;font-size:15px}
+  body.in #tabs button.on{background:var(--surface)}
+  body:not(.in) #app{max-width:460px}
+  .tiles{grid-template-columns:repeat(4,1fr);gap:16px}.tile .v{font-size:44px}
+  .cols{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+  .grid.cards{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
+  .photos.four{grid-template-columns:repeat(4,1fr)}
+  .clockwrap,.segwrap,.range{max-width:520px}.actions{max-width:260px}
+  #sheet{align-items:center}#sheet>div{border-radius:20px;max-height:88vh;padding:26px 26px 24px}
+  #toast{bottom:30px;left:calc(50% + 124px)}
+  body:not(.in) #toast{left:50%}
+}
 [hidden]{display:none!important}
   /* On deploy previews Netlify adds a toolbar over the tab bar; the policy above blocks its frame, so hide the empty box */
   body>div[data-netlify-deploy-id]{display:none!important}
@@ -84,9 +113,9 @@ th,td{padding:9px 6px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:r
 </head>
 <body>
 <main id="app" aria-live="polite"></main>
-<nav id="tabs" hidden aria-label="Sections"><div></div></nav>
+<nav id="tabs" hidden aria-label="Sections"><p class="brand"><b>Nex</b><i>Omes</i><small>Team</small></p><div></div></nav>
 <div id="toast" role="status" hidden></div>
 <noscript><p style="padding:24px">NexOmes Team needs JavaScript turned on.</p></noscript>
-<script src="/team/app.js?v=1"></script>
+<script src="/team/app.js?v=2"></script>
 </body>
 </html>
